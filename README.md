@@ -46,7 +46,7 @@ add_filter( 'ffgh_visitor_ip', fn ( $ip ) => $_SERVER['HTTP_CF_CONNECTING_IP'] ?
 
 #### Spam protection
 
-Give every form with **Send to Growth Hub** a **Honeypot** field (Elementor Pro, free and invisible to visitors), or a reCAPTCHA or Turnstile field. A bot filling in an unprotected form makes fake leads, and the text-back could text numbers that never asked. **Settings → Growth Hub** lists connected forms without one (checked once an hour, and again when you save the settings). They keep working; Growth Hub also holds automated texts past 20 an hour per business.
+Give every form with **Send to Growth Hub** a **Honeypot** field (Elementor Pro, free and invisible to visitors), or a reCAPTCHA or Turnstile field. A bot filling in an unprotected form makes fake leads, and the text-back could text numbers that never asked. **Settings → Growth Hub** lists connected forms without one (from 0.7.1; checked once an hour, and again when you save the settings). They keep working; Growth Hub also holds automated texts past 20 an hour per business.
 
 ### How leads are never lost
 
