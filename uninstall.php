@@ -12,6 +12,8 @@ global $wpdb;
 
 wp_clear_scheduled_hook( 'ffgh_process_queue' );
 wp_clear_scheduled_hook( 'ffgh_queue_sweep' );
+wp_clear_scheduled_hook( 'ffgh_site_report' );
+wp_clear_scheduled_hook( 'ffgh_site_report_soon' );
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}ffgh_lead_queue" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange

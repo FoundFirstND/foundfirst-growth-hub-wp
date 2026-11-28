@@ -25,6 +25,10 @@ final class Options {
 	public const PROMO_IMAGE  = 'ffgh_show_promo_image';
 	public const ANALYTICS    = 'ffgh_analytics_events';
 	public const REVIEWS_LAST = 'ffgh_reviews_last_'; // + minimum rating: the last good reviews feed, for outages.
+	public const REPORT_NAMES = 'ffgh_report_plugin_names';
+	public const LAST_REPORT  = 'ffgh_last_site_report';
+	// Autoloaded (like DB_VERSION): maybe_upgrade() reads it on every request to notice an update.
+	public const REPORTED_VERSION = 'ffgh_reported_version';
 
 	public const DEFAULT_BASE_URL = 'https://app.foundfirst.us';
 
@@ -57,6 +61,14 @@ final class Options {
 	 */
 	public static function analytics_enabled(): bool {
 		return '0' !== (string) get_option( self::ANALYTICS, '1' );
+	}
+
+	/**
+	 * Whether the daily site report lists which plugins have updates waiting (their slugs).
+	 * Off unless turned on in the settings; the count is always sent.
+	 */
+	public static function report_plugin_names(): bool {
+		return '1' === (string) get_option( self::REPORT_NAMES, '0' );
 	}
 
 	/**
