@@ -18,6 +18,7 @@ use FoundFirst\GrowthHub\Leads\RetryPolicy;
 use FoundFirst\GrowthHub\Leads\WpdbQueue;
 use FoundFirst\GrowthHub\Promo\PromoRenderer;
 use FoundFirst\GrowthHub\Promo\PromoService;
+use FoundFirst\GrowthHub\Reporting\SiteReporter;
 use FoundFirst\GrowthHub\Reviews\ReviewsRenderer;
 use FoundFirst\GrowthHub\Reviews\ReviewsService;
 use FoundFirst\GrowthHub\Settings\SettingsPage;
@@ -63,6 +64,8 @@ final class Plugin {
 
 		add_action( LeadSender::PROCESS_HOOK, array( self::class, 'process_queue' ) );
 		add_action( LeadSender::SWEEP_HOOK, array( self::class, 'process_queue' ) );
+		add_action( SiteReporter::DAILY_HOOK, array( self::class, 'send_site_report' ) );
+		add_action( SiteReporter::SOON_HOOK, array( self::class, 'send_site_report' ) );
 
 		// These hooks only fire when Elementor Pro / Elementor are active.
 		add_action( 'elementor_pro/forms/actions/register', array( self::class, 'register_form_action' ) );
@@ -78,7 +81,8 @@ final class Plugin {
 	}
 
 	/**
-	 * Activation: create the table and schedule the hourly sweep.
+	 * Activation: create the table, schedule the hourly sweep and the daily site report, and
+	 * send a first report in a couple of minutes.
 	 */
 	public static function activate(): void {
 		WpdbQueue::create_table();
@@ -88,6 +92,8 @@ final class Plugin {
 		if ( false === wp_next_scheduled( LeadSender::SWEEP_HOOK ) ) {
 			wp_schedule_event( time() + 300, 'hourly', LeadSender::SWEEP_HOOK );
 		}
+
+		self::schedule_site_report();
 	}
 
 	/**
@@ -96,6 +102,7 @@ final class Plugin {
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( LeadSender::PROCESS_HOOK );
 		wp_clear_scheduled_hook( LeadSender::SWEEP_HOOK );
+		SiteReporter::unschedule();
 	}
 
 	/**
@@ -104,6 +111,36 @@ final class Plugin {
 	public static function maybe_upgrade(): void {
 		if ( get_option( Options::DB_VERSION ) !== self::DB_VERSION ) {
 			self::activate();
+		}
+
+		// A plugin update: schedule the site report (sites updating from 0.6.x have none yet) and
+		// send one soon, so Growth Hub sees the new version.
+		if ( get_option( Options::REPORTED_VERSION ) !== FFGH_VERSION ) {
+			self::schedule_site_report();
+		}
+	}
+
+	/**
+	 * Schedule the daily site report and one soon. Never throws: this runs on page loads.
+	 */
+	public static function schedule_site_report(): void {
+		try {
+			update_option( Options::REPORTED_VERSION, FFGH_VERSION, true );
+			SiteReporter::schedule();
+			SiteReporter::schedule_soon();
+		} catch ( \Throwable $e ) {
+			unset( $e ); // Scheduling is retried on the next page load.
+		}
+	}
+
+	/**
+	 * Cron callback: the daily site report. Never throws.
+	 */
+	public static function send_site_report(): void {
+		try {
+			( new SiteReporter( new Client() ) )->send();
+		} catch ( \Throwable $e ) {
+			unset( $e ); // SiteReporter records its own errors; this only guards the cron run.
 		}
 	}
 

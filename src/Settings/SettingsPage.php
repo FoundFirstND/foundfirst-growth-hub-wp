@@ -14,6 +14,7 @@ use FoundFirst\GrowthHub\Leads\WpdbQueue;
 use FoundFirst\GrowthHub\Options;
 use FoundFirst\GrowthHub\Plugin;
 use FoundFirst\GrowthHub\Promo\PromoService;
+use FoundFirst\GrowthHub\Reporting\SiteReporter;
 use FoundFirst\GrowthHub\Reviews\ReviewsService;
 
 defined( 'ABSPATH' ) || exit;
@@ -89,6 +90,7 @@ final class SettingsPage {
 		Options::set( Options::BASE_URL, $url );
 		Options::set( Options::PROMO_IMAGE, empty( $_POST['ffgh_show_promo_image'] ) ? '0' : '1' );
 		Options::set( Options::ANALYTICS, empty( $_POST['ffgh_analytics_events'] ) ? '0' : '1' );
+		Options::set( Options::REPORT_NAMES, empty( $_POST['ffgh_report_plugin_names'] ) ? '0' : '1' );
 
 		$key    = isset( $_POST['ffgh_site_key'] ) ? trim( sanitize_text_field( wp_unslash( (string) $_POST['ffgh_site_key'] ) ) ) : '';
 		$remove = ! empty( $_POST['ffgh_remove_key'] );
@@ -179,6 +181,7 @@ final class SettingsPage {
 		$has_key    = '' !== Options::site_key();
 		$success_at = Status::last_success();
 		$error      = Status::last_error();
+		$report     = SiteReporter::last();
 		$notice     = get_transient( self::NOTICE . get_current_user_id() );
 		delete_transient( self::NOTICE . get_current_user_id() );
 		?>
@@ -237,6 +240,13 @@ final class SettingsPage {
 							<p class="description"><?php esc_html_e( 'Sites using gtag.js (Site Kit or a theme setting): nothing to set up. Sites using Google Tag Manager: the events go to the data layer only, so add one GA4 Event tag (Custom Event trigger click_to_call|generate_lead as regex, event name {{Event}}, parameters link_location, form_name and page_path). See "GTM sites: one-time setup" in the plugin README. In GA4, mark click_to_call and generate_lead as key events.', 'foundfirst-growth-hub' ); ?></p>
 						</td>
 					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Site report', 'foundfirst-growth-hub' ); ?></th>
+						<td>
+							<label><input type="checkbox" name="ffgh_report_plugin_names" value="1" <?php checked( Options::report_plugin_names() ); ?>> <?php esc_html_e( 'Include the names of plugins with updates waiting', 'foundfirst-growth-hub' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Once a day the plugin tells FoundFirst the plugin, WordPress and PHP versions, the theme, how many updates are waiting, and whether search engines are discouraged (Settings → Reading), for the monthly site review. Nothing on the site is changed.', 'foundfirst-growth-hub' ); ?></p>
+						</td>
+					</tr>
 				</table>
 				<?php submit_button( __( 'Save settings', 'foundfirst-growth-hub' ) ); ?>
 			</form>
@@ -262,6 +272,18 @@ final class SettingsPage {
 								esc_html_e( 'None', 'foundfirst-growth-hub' );
 							} else {
 								echo esc_html( self::format_time( (int) $error['time'] ) . ': ' . $error['message'] );
+							}
+							?>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Last site report', 'foundfirst-growth-hub' ); ?></th>
+						<td>
+							<?php
+							if ( null === $report ) {
+								esc_html_e( 'Not sent yet (it goes once a day)', 'foundfirst-growth-hub' );
+							} else {
+								echo esc_html( self::format_time( (int) $report['time'] ) . ': ' . $report['message'] );
 							}
 							?>
 						</td>

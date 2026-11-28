@@ -149,13 +149,23 @@ Shows the business's newest Google reviews from Growth Hub (`GET /reviews` in [A
 
 On gtag-only sites, only step 5 is needed.
 
+### Daily site report
+
+Once a day (WP-Cron) the plugin sends Growth Hub a short report for FoundFirst's monthly site review (`POST /api/v1/site-report`, see `API.md`): the plugin, WordPress and PHP versions, the active theme, how many plugin updates are waiting and whether a WordPress update is, and whether **Settings → Reading → Discourage search engines** is on. A first report goes a couple of minutes after activating or updating the plugin.
+
+- **Read only.** Everything comes from what WordPress already has (versions, the cached update checks, the Reading setting). It makes no other requests and changes nothing on the site.
+- **Never slows the site.** It runs in WP-Cron, never during a visitor's page view, with a 5-second timeout and no retries. If Growth Hub is unreachable, it records that and tries again the next day.
+- **Plugin names are opt-in.** The count of updates is always sent. The names (slugs) of the plugins with updates waiting are only sent with **Settings → Growth Hub → Include the names of plugins with updates waiting** ticked.
+- **Status:** the settings page shows **Last site report** (when, and "Sent" or what went wrong).
+- No site key, no report.
+
 ### Updates
 
 The plugin uses [plugin-update-checker](https://github.com/YahnisElsts/plugin-update-checker). WordPress checks this repo's latest GitHub release twice a day and shows the normal "update available" notice. Only the `foundfirst-growth-hub.zip` attached to a release is installed. Git checkouts (the local symlinked copy) never update themselves.
 
 ### Uninstall
 
-Deactivating stops the retry cron but keeps the settings and queued leads. **Deleting** the plugin removes its settings, cached promo and reviews, cron events and the queue table.
+Deactivating stops the retry and site report cron but keeps the settings and queued leads. **Deleting** the plugin removes its settings, cached promo and reviews, cron events and the queue table.
 
 ## Local development
 
