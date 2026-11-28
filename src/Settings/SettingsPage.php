@@ -107,6 +107,8 @@ final class SettingsPage {
 			$this->notice( 'success', __( 'Settings saved.', 'foundfirst-growth-hub' ) );
 		}
 
+		FormSpamCheck::flush();
+
 		if ( Options::base_url() !== $old_url || Options::site_key() !== $old_key ) {
 			PromoService::flush();
 			ReviewsService::flush();
@@ -182,7 +184,12 @@ final class SettingsPage {
 		$success_at = Status::last_success();
 		$error      = Status::last_error();
 		$report     = SiteReporter::last();
-		$notice     = get_transient( self::NOTICE . get_current_user_id() );
+		try {
+			$unprotected = FormSpamCheck::unprotected();
+		} catch ( \Throwable $e ) {
+			$unprotected = array();
+		}
+		$notice = get_transient( self::NOTICE . get_current_user_id() );
 		delete_transient( self::NOTICE . get_current_user_id() );
 		?>
 		<div class="wrap">
@@ -256,6 +263,21 @@ final class SettingsPage {
 				<?php wp_nonce_field( self::TEST ); ?>
 				<?php submit_button( __( 'Test connection', 'foundfirst-growth-hub' ), 'secondary', 'submit', false, $has_key ? array() : array( 'disabled' => 'disabled' ) ); ?>
 			</form>
+
+			<?php if ( array() !== $unprotected ) : ?>
+				<div class="notice notice-warning inline" style="margin:1.5em 0 0">
+					<p><strong><?php esc_html_e( 'These forms send leads to Growth Hub but have no spam protection:', 'foundfirst-growth-hub' ); ?></strong></p>
+					<ul style="list-style:disc;padding-left:1.5em">
+						<?php foreach ( $unprotected as $form ) : ?>
+							<li>
+								<?php echo esc_html( $form['form'] . ' (' . ( '' !== $form['page'] ? $form['page'] : '#' . $form['post_id'] ) . ')' ); ?>
+								· <a href="<?php echo esc_url( admin_url( 'post.php?post=' . (int) $form['post_id'] . '&action=elementor' ) ); ?>"><?php esc_html_e( 'Edit in Elementor', 'foundfirst-growth-hub' ); ?></a>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+					<p><?php esc_html_e( 'A spam bot filling in these forms makes fake leads, and the text-back can text numbers that never asked. Add Elementor\'s Honeypot field (free, invisible to visitors), or a reCAPTCHA or Turnstile field, to each one. They keep working in the meantime; Growth Hub also holds automated texts past 20 an hour.', 'foundfirst-growth-hub' ); ?></p>
+				</div>
+			<?php endif; ?>
 
 			<h2><?php esc_html_e( 'Lead delivery', 'foundfirst-growth-hub' ); ?></h2>
 			<table class="widefat striped" style="max-width:48em">

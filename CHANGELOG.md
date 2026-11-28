@@ -8,6 +8,7 @@
   - Read only: it uses WordPress's cached update checks and makes no other requests.
 - New setting: **Include the names of plugins with updates waiting** (off by default; the count is always sent).
 - The settings page shows **Last site report**.
+- **Spam protection notice:** the settings page lists any form that sends to Growth Hub but has no Honeypot, reCAPTCHA or Turnstile field (pages, posts and Elementor templates and popups), with an Edit in Elementor link. Nothing is blocked.
 - Deactivating or deleting the plugin removes the report's cron events.
 - `API.md` updated with the `/site-report` section from Growth Hub.
 
