@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 (2026-11-28)
+
+- **Daily site report** to Growth Hub (`POST /api/v1/site-report`) for FoundFirst's monthly site review: the plugin, WordPress and PHP versions, the active theme, how many plugin updates are waiting, any WordPress update waiting, and whether search engines are discouraged (Settings → Reading).
+  - Runs from WP-Cron once a day, plus once a couple of minutes after activating or updating. It never runs in a visitor's page view.
+  - 5-second timeout and no retries. If Growth Hub can't be reached, nothing on the site is affected.
+  - Read only: it uses WordPress's cached update checks and makes no other requests.
+- New setting: **Include the names of plugins with updates waiting** (off by default; the count is always sent).
+- The settings page shows **Last site report**.
+- Deactivating or deleting the plugin removes the report's cron events.
+- `API.md` updated with the `/site-report` section from Growth Hub.
+
 ## 0.6.0 (2026-11-17)
 
 - **Google reviews** from Growth Hub's new `GET /reviews` feed: the `[growthhub_reviews]` shortcode and the **Growth Hub Reviews** Elementor widget.

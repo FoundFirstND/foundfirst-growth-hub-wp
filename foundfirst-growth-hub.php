@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       FoundFirst Growth Hub
  * Plugin URI:        https://github.com/FoundFirstND/foundfirst-growth-hub-wp
- * Description:       Sends Elementor Pro form leads to FoundFirst Growth Hub, shows the Growth Hub promo banner and Google reviews, and reports call clicks and form leads to Google Analytics.
- * Version:           0.6.0
+ * Description:       Sends Elementor Pro form leads to FoundFirst Growth Hub, shows the Growth Hub promo banner and Google reviews, reports call clicks and form leads to Google Analytics, and sends Growth Hub a daily site report.
+ * Version:           0.7.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            FoundFirst
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'FFGH_VERSION', '0.6.0' );
+define( 'FFGH_VERSION', '0.7.0' );
 define( 'FFGH_FILE', __FILE__ );
 define( 'FFGH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FFGH_URL', plugin_dir_url( __FILE__ ) );
