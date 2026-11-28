@@ -1,6 +1,6 @@
 # Growth Hub API (v1)
 
-The API the FoundFirst WordPress plugin uses to send website form leads to Growth Hub and fetch the promo banner and Google reviews. It's for that plugin only. There's no public signup and no user accounts.
+The API the FoundFirst WordPress plugin uses to send website form leads to Growth Hub, fetch the promo banner and Google reviews, and send a daily site report. It's for that plugin only. There's no public signup and no user accounts.
 
 - Base URL: `https://app.foundfirst.us/api/v1` (locally `http://growth-hub.test/api/v1`)
 - JSON in, JSON out. Always send `Accept: application/json`.
@@ -330,3 +330,49 @@ Hide the reviews section when `data` is null. Don't show an error.
 
 Growth Hub caches the response for an hour per business and parameters, and sends `Cache-Control: max-age=3600, public`. A review sync or a settings change gives a fresh response on the next request. On the WordPress side, cache it for an hour too (e.g. a transient) rather than calling on every page view; it shares the 30 requests a minute with `/leads` and `/promo`.
 
+## POST /site-report
+
+Once a day the plugin reports what it can see about the WordPress site, for FoundFirst's monthly site review. Nothing here changes the site; the business comes from the site key, never the body.
+
+```bash
+curl -X POST https://app.foundfirst.us/api/v1/site-report \
+  -H "Authorization: Bearer ghk_..." \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "plugin_version": "0.7.0",
+    "wp_version": "6.9.1",
+    "php_version": "8.3.14",
+    "site_url": "https://brysguideservice.com",
+    "theme": "Hello Elementor",
+    "theme_version": "3.4.4",
+    "plugin_updates": 3,
+    "plugin_update_names": ["elementor", "wordpress-seo", "wordfence"],
+    "core_update": "6.9.2",
+    "search_discouraged": false
+  }'
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `plugin_version` | string, max 20 | yes | The Growth Hub plugin's version (`FFGH_VERSION`) |
+| `wp_version` | string, max 20 | yes | `get_bloginfo( 'version' )` |
+| `php_version` | string, max 20 | yes | `PHP_VERSION` |
+| `site_url` | URL, max 255 | no | `home_url()` |
+| `theme` | string, max 100 | no | The active theme's name |
+| `theme_version` | string, max 20 | no | |
+| `plugin_updates` | integer, 0–1000 | yes | Plugins with an update waiting, from WordPress's cached update check |
+| `plugin_update_names` | array of strings (each max 100), at most 100 | no | Their slugs. Only sent when the site owner allows it in the plugin's settings |
+| `core_update` | string, max 20 | no | The WordPress version available, or null when WordPress is up to date |
+| `search_discouraged` | boolean | yes | Settings → Reading → "Discourage search engines" |
+
+Versions must look like versions (`6.9.1`, `8.3.14-1ubuntu`, `0.7.0-beta.1`).
+
+### Responses
+
+- **204 No Content**: stored. A second report from the same key on the same day (Central time) replaces the first, so retries are safe.
+- **401**: bad or revoked key (don't retry).
+- **422**: a field is wrong; the body says which (don't retry).
+- **429**: rate limit. This counts toward the same 30 a minute as the other endpoints. One report a day never gets near it.
+
+Reports are kept for 90 days.
