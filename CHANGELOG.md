@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 (2026-11-28)
+
+- **Spam protection notice:** **Settings → Growth Hub** lists every form that sends to Growth Hub but has no Honeypot, reCAPTCHA or Turnstile field, with its page and an **Edit in Elementor** link.
+  - **Where it looks:** published pages, posts, and Elementor templates and popups.
+  - **When it checks:** once an hour, and again when you save the settings.
+  - **Read only:** nothing is blocked. The forms keep sending leads, and Growth Hub holds automated texts past 20 an hour per business.
+
 ## 0.7.0 (2026-11-28)
 
 - **Daily site report** to Growth Hub (`POST /api/v1/site-report`) for FoundFirst's monthly site review: the plugin, WordPress and PHP versions, the active theme, how many plugin updates are waiting, any WordPress update waiting, and whether search engines are discouraged (Settings → Reading).
