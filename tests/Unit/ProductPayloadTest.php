@@ -92,7 +92,8 @@ final class ProductPayloadTest extends TestCase {
 
 		$this->assertArrayNotHasKey( 'Length', $facts );
 		$this->assertArrayNotHasKey( 'Engine hours', $facts );
-		$this->assertSame( '10x16', $facts['Size / model'] );
+		$this->assertSame( '10x16', $facts['Model'] );
+		$this->assertArrayNotHasKey( 'Size / model', $facts );
 		$this->assertSame( 'Yes', $facts['Heater'] );
 	}
 
@@ -199,5 +200,79 @@ final class ProductPayloadTest extends TestCase {
 		$this->assertFalse( ProductPayload::visible( $field( '!=empty' ), $by_key ) );
 		$this->assertTrue( ProductPayload::visible( $field( '!=', 'boat' ), $by_key ) );
 		$this->assertFalse( ProductPayload::visible( $field( '==', 'boat' ), $by_key ) );
+	}
+
+	public function test_acf_taxonomy_fields_send_term_names_never_ids_and_never_the_status(): void {
+		$payload = ProductPayload::build( 812 )['payload'];
+		$labels  = array_column( $payload['facts'], 'label' );
+
+		// The term IDs (9, 25, 7, 31) never appear; the taxonomy facts are names.
+		$this->assertSame( array(), array_intersect( array_column( $payload['facts'], 'value' ), array( '9', '25', '7', '31' ) ) );
+		foreach ( array( 'Make', 'Condition', 'Unit type' ) as $label ) {
+			$this->assertFalse( is_numeric( self::facts( $payload )[ $label ] ), "{$label} was sent as an ID" );
+		}
+
+		$this->assertNotContains( 'Status', $labels );
+		$this->assertSame( array( 'Make', 'Condition', 'Unit type' ), array_values( array_intersect( $labels, array( 'Make', 'Condition', 'Unit type' ) ) ) );
+		$this->assertSame( 1, count( array_keys( $labels, 'Condition', true ) ) );
+		$this->assertSame( 'Used', self::facts( $payload )['Condition'] );
+		$this->assertSame( 'Bennington', self::facts( $payload )['Make'] );
+	}
+
+	public function test_a_term_id_that_cant_be_looked_up_is_dropped_not_sent(): void {
+		$this->unit->values['condition_term'] = 999;
+		$this->unit->terms['unit_condition']  = array();
+
+		$facts = self::facts( ProductPayload::build( 812 )['payload'] );
+
+		$this->assertArrayNotHasKey( 'Condition', $facts );
+		$this->assertNotContains( '999', $facts );
+	}
+
+	public function test_a_status_by_another_name_is_never_a_fact(): void {
+		$this->unit->values['additional_specs'] = "Status: Sold\nStatuses: Pending";
+
+		$labels = array_map( 'strtolower', array_column( ProductPayload::build( 812 )['payload']['facts'], 'label' ) );
+
+		$this->assertNotContains( 'status', $labels );
+		$this->assertNotContains( 'statuses', $labels );
+	}
+
+	public function test_the_model_field_is_the_model_so_a_snobear_reads_year_make_model(): void {
+		$this->unit->title               = '2026 SnoBear TL';
+		$this->unit->values['year']      = '2026';
+		$this->unit->values['spec_set']  = 'snowbear';
+		$this->unit->values['model']     = '';
+		$this->unit->values['sb_size']   = 'TL';
+		$this->unit->values['make_term'] = 40;
+		$this->unit->terms['unit_make']  = array(
+			array(
+				'slug' => 'snobear',
+				'name' => 'SnoBear',
+			),
+		);
+
+		$facts = self::facts( ProductPayload::build( 812 )['payload'] );
+
+		$this->assertSame( '2026 SnoBear TL', $facts['Year'] . ' ' . $facts['Make'] . ' ' . $facts['Model'] );
+		$this->assertArrayNotHasKey( 'Size / model', $facts );
+	}
+
+	public function test_a_boat_without_the_model_field_keeps_its_model(): void {
+		$facts = self::facts( ProductPayload::build( 812 )['payload'] );
+
+		$this->assertSame( '22 SSBXP', $facts['Model'] );
+	}
+
+	public function test_the_model_field_can_be_mapped_to_another_field(): void {
+		$this->options[ ProductSettings::MAPPING ] = array(
+			'available_terms' => array( 'available' ),
+			'model_field'     => 'stock_number',
+		);
+
+		$facts = self::facts( ProductPayload::build( 812 )['payload'] );
+
+		$this->assertSame( 'B-1042', $facts['Model'] );
+		$this->assertArrayNotHasKey( 'Stock #', $facts );
 	}
 }

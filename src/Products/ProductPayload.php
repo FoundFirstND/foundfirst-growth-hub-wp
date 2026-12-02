@@ -20,6 +20,10 @@ defined( 'ABSPATH' ) || exit;
  * - numbers keep their units ("22 ft", "150 HP"), choices are sent as their labels, a ticked
  *   true/false field is "Yes" (an unticked one is left out), and "Label: Value" lines in the
  *   additional specs field become facts of their own;
+ * - ACF taxonomy fields are sent as term names, never IDs; the availability taxonomy (Status)
+ *   is never a fact; each label is sent once (the first wins);
+ * - the model field (e.g. a SnoBear's "Size / model"), when filled in, is sent as "Model", so
+ *   Growth Hub can show "Year Make Model";
  * - with call for price, no price is sent at all.
  */
 final class ProductPayload {
@@ -100,15 +104,32 @@ final class ProductPayload {
 	 */
 	private static function facts( int $post_id, array $formatted, array $raw_by_key, array $mapping ): array {
 		$skip  = array_merge(
-			array( $mapping['price_field'], $mapping['sale_price_field'], $mapping['call_field'], $mapping['image_field'], $mapping['highlights_field'] ),
+			array( $mapping['price_field'], $mapping['sale_price_field'], $mapping['call_field'], $mapping['image_field'], $mapping['highlights_field'], $mapping['model_field'] ),
 			(array) $mapping['excluded_fields']
 		);
 		$facts = array();
+
+		// The model field (e.g. a SnoBear's "Size / model"), when shown and filled in, is the model.
+		$model_field = $formatted[ $mapping['model_field'] ] ?? null;
+		$model       = is_array( $model_field ) && self::visible( $model_field, $raw_by_key ) ? self::display( $model_field ) : '';
+		if ( '' !== $model ) {
+			$facts[] = self::fact( 'Model', $model );
+		}
 
 		foreach ( $formatted as $name => $field ) {
 			$type = (string) ( $field['type'] ?? '' );
 
 			if ( in_array( $name, $skip, true ) || in_array( $type, self::SKIPPED_TYPES, true ) || ! self::visible( $field, $raw_by_key ) ) {
+				continue;
+			}
+
+			// ACF taxonomy fields: term names only (never IDs), and never the availability taxonomy.
+			if ( 'taxonomy' === $type ) {
+				$taxonomy = (string) ( $field['taxonomy'] ?? '' );
+				$names    = $taxonomy !== $mapping['status_taxonomy'] ? self::term_names( $field['value'] ?? null, $taxonomy ) : array();
+				if ( array() !== $names ) {
+					$facts[] = self::fact( (string) ( $field['label'] ?? $name ), implode( ', ', $names ) );
+				}
 				continue;
 			}
 
@@ -131,16 +152,101 @@ final class ProductPayload {
 		$labels = (array) $mapping['taxonomy_labels'];
 		foreach ( (array) $mapping['fact_taxonomies'] as $taxonomy ) {
 			$terms = self::terms( $post_id, $taxonomy );
-			if ( array() === $terms ) {
-				continue;
+			if ( array() !== $terms && $taxonomy !== $mapping['status_taxonomy'] ) {
+				$facts[] = self::fact( self::taxonomy_label( $taxonomy, $labels ), implode( ', ', $terms ) );
 			}
-
-			$taxonomy_object = function_exists( 'get_taxonomy' ) ? get_taxonomy( $taxonomy ) : false;
-			$label           = $labels[ $taxonomy ] ?? ( $taxonomy_object ? (string) $taxonomy_object->labels->singular_name : $taxonomy );
-			$facts[]         = self::fact( $label, implode( ', ', $terms ) );
 		}
 
-		return $facts;
+		return self::unique( $facts, self::status_labels( $mapping ) );
+	}
+
+	/**
+	 * Facts with each label once (the first wins), without any that is really the status.
+	 *
+	 * @param list<array{label: string, value: string}> $facts         Facts.
+	 * @param list<string>                              $status_labels Lowercase labels of the status.
+	 * @return list<array{label: string, value: string}>
+	 */
+	private static function unique( array $facts, array $status_labels ): array {
+		$seen   = array();
+		$unique = array();
+
+		foreach ( $facts as $fact ) {
+			$key = mb_strtolower( $fact['label'] );
+			if ( isset( $seen[ $key ] ) || in_array( $key, $status_labels, true ) ) {
+				continue;
+			}
+			$seen[ $key ] = true;
+			$unique[]     = $fact;
+		}
+
+		return $unique;
+	}
+
+	/**
+	 * Labels the availability taxonomy goes by ("Status", its names, a saved label), lowercase.
+	 * Never sent as a fact: it only decides available or not.
+	 *
+	 * @param array<string, mixed> $mapping Mapping.
+	 * @return list<string>
+	 */
+	private static function status_labels( array $mapping ): array {
+		$taxonomy = (string) $mapping['status_taxonomy'];
+		$labels   = array( 'status', 'statuses' );
+
+		if ( '' !== $taxonomy ) {
+			$labels[] = mb_strtolower( self::taxonomy_label( $taxonomy, (array) $mapping['taxonomy_labels'] ) );
+			$object   = function_exists( 'get_taxonomy' ) ? get_taxonomy( $taxonomy ) : false;
+			if ( $object ) {
+				$labels[] = mb_strtolower( (string) $object->labels->name );
+				$labels[] = mb_strtolower( (string) $object->labels->singular_name );
+			}
+		}
+
+		return array_values( array_unique( $labels ) );
+	}
+
+	/**
+	 * A taxonomy's fact label: the saved one, else its singular name.
+	 *
+	 * @param string               $taxonomy Taxonomy.
+	 * @param array<string, mixed> $labels   Saved labels.
+	 */
+	private static function taxonomy_label( string $taxonomy, array $labels ): string {
+		if ( isset( $labels[ $taxonomy ] ) ) {
+			return (string) $labels[ $taxonomy ];
+		}
+
+		$object = function_exists( 'get_taxonomy' ) ? get_taxonomy( $taxonomy ) : false;
+
+		return $object ? (string) $object->labels->singular_name : $taxonomy;
+	}
+
+	/**
+	 * Term names from an ACF taxonomy field's value (term objects, IDs, or arrays of either).
+	 * IDs are looked up; anything that isn't a named term is dropped, so an ID is never sent.
+	 *
+	 * @param mixed  $value    Field value.
+	 * @param string $taxonomy The field's taxonomy.
+	 * @return list<string>
+	 */
+	private static function term_names( $value, string $taxonomy ): array {
+		$names = array();
+
+		foreach ( is_array( $value ) ? $value : array( $value ) as $item ) {
+			if ( is_numeric( $item ) ) {
+				$item = get_term( (int) $item, $taxonomy );
+			}
+
+			if ( is_object( $item ) && isset( $item->name ) && ! ( function_exists( 'is_wp_error' ) && is_wp_error( $item ) ) ) {
+				$name = self::plain( (string) $item->name );
+				if ( '' !== $name && ! is_numeric( $name ) ) {
+					$names[] = $name;
+				}
+			}
+		}
+
+		return array_values( array_unique( $names ) );
 	}
 
 	/**

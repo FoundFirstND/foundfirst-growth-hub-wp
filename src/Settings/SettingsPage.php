@@ -390,6 +390,7 @@ final class SettingsPage {
 			'sale_price_field' => __( 'Sale price field', 'foundfirst-growth-hub' ),
 			'call_field'       => __( 'Call for price field (true/false)', 'foundfirst-growth-hub' ),
 			'image_field'      => __( 'Photo field if there\'s no Featured Image', 'foundfirst-growth-hub' ),
+			'model_field'      => __( 'Model field (sent as Model when filled in)', 'foundfirst-growth-hub' ),
 			'highlights_field' => __( 'Highlights field (one per line)', 'foundfirst-growth-hub' ),
 			'specs_field'      => __( 'Extra specs field ("Label: Value" lines)', 'foundfirst-growth-hub' ),
 		);

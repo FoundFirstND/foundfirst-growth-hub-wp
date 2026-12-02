@@ -53,6 +53,11 @@ final class FakeUnit {
 		'trailer_included' => '1',
 		'trailer_details'  => 'Shoreland\'r tandem',
 		'additional_specs' => "Fuel capacity: 32 gal\nnot a spec line\nColor: Champagne",
+		// ACF taxonomy fields, stored as term IDs (as on Blake's site).
+		'status_terms'     => 9,
+		'make_term'        => 25,
+		'condition_term'   => 7,
+		'type_term'        => 31,
 	);
 
 	/** @var array<string, array<int, array{slug: string, name: string}>> Terms by taxonomy. */
@@ -227,6 +232,26 @@ final class FakeUnit {
 				'type'  => 'textarea',
 				'label' => 'Additional specs',
 			),
+			'status_terms'     => array(
+				'type'     => 'taxonomy',
+				'label'    => 'Status',
+				'taxonomy' => 'unit_status',
+			),
+			'make_term'        => array(
+				'type'     => 'taxonomy',
+				'label'    => 'Make',
+				'taxonomy' => 'unit_make',
+			),
+			'condition_term'   => array(
+				'type'     => 'taxonomy',
+				'label'    => 'Condition',
+				'taxonomy' => 'unit_condition',
+			),
+			'type_term'        => array(
+				'type'     => 'taxonomy',
+				'label'    => 'Unit type',
+				'taxonomy' => 'unit_type',
+			),
 		);
 	}
 
@@ -295,6 +320,35 @@ final class FakeUnit {
 			fn ( $post_id, $taxonomy ) => array_map( static fn ( array $term ) => (object) $term, $this->terms[ $taxonomy ] ?? array() )
 		);
 		Functions\when( 'get_taxonomy' )->justReturn( false );
+		Functions\when( 'get_term' )->alias(
+			fn ( $id ) => array(
+				9  => (object) array(
+					'term_id' => 9,
+					'slug'    => 'available',
+					'name'    => 'Available',
+				),
+				25 => (object) array(
+					'term_id' => 25,
+					'slug'    => 'bennington',
+					'name'    => 'Bennington',
+				),
+				7  => (object) array(
+					'term_id' => 7,
+					'slug'    => 'used',
+					'name'    => 'Used',
+				),
+				31 => (object) array(
+					'term_id' => 31,
+					'slug'    => 'pontoon',
+					'name'    => 'Pontoon',
+				),
+				40 => (object) array(
+					'term_id' => 40,
+					'slug'    => 'snobear',
+					'name'    => 'SnoBear',
+				),
+			)[ (int) $id ] ?? null
+		);
 		Functions\when( 'wp_strip_all_tags' )->alias( fn ( $text ) => strip_tags( (string) $text ) );
 	}
 }
