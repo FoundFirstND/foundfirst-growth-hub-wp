@@ -16,6 +16,7 @@ use FoundFirst\GrowthHub\Leads\FailureNotifier;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\RetryPolicy;
 use FoundFirst\GrowthHub\Leads\WpdbQueue;
+use FoundFirst\GrowthHub\Products\ProductSync;
 use FoundFirst\GrowthHub\Promo\PromoRenderer;
 use FoundFirst\GrowthHub\Promo\PromoService;
 use FoundFirst\GrowthHub\Reporting\SiteReporter;
@@ -67,6 +68,12 @@ final class Plugin {
 		add_action( SiteReporter::DAILY_HOOK, array( self::class, 'send_site_report' ) );
 		add_action( SiteReporter::SOON_HOOK, array( self::class, 'send_site_report' ) );
 
+		// Product posts: a saved product is sent a minute later (ACF and terms save separately).
+		add_action( 'wp_after_insert_post', array( self::class, 'product_saved' ), 10, 1 );
+		add_action( 'acf/save_post', array( self::class, 'product_saved' ), 20, 1 );
+		add_action( 'set_object_terms', array( self::class, 'product_saved' ), 10, 1 );
+		add_action( ProductSync::SEND_HOOK, array( self::class, 'send_product' ), 10, 1 );
+
 		// These hooks only fire when Elementor Pro / Elementor are active.
 		add_action( 'elementor_pro/forms/actions/register', array( self::class, 'register_form_action' ) );
 		add_action( 'elementor/widgets/register', array( self::class, 'register_widget' ) );
@@ -103,6 +110,7 @@ final class Plugin {
 		wp_clear_scheduled_hook( LeadSender::PROCESS_HOOK );
 		wp_clear_scheduled_hook( LeadSender::SWEEP_HOOK );
 		SiteReporter::unschedule();
+		wp_unschedule_hook( ProductSync::SEND_HOOK );
 	}
 
 	/**
@@ -141,6 +149,31 @@ final class Plugin {
 			( new SiteReporter( new Client() ) )->send();
 		} catch ( \Throwable $e ) {
 			unset( $e ); // SiteReporter records its own errors; this only guards the cron run.
+		}
+	}
+
+	/**
+	 * A post was saved (or its terms or ACF fields were): schedule a product send if it's a
+	 * product. Never throws.
+	 *
+	 * @param mixed $post_id Post ID (ACF can pass other IDs, like "options").
+	 */
+	public static function product_saved( $post_id ): void {
+		if ( is_numeric( $post_id ) && (int) $post_id > 0 ) {
+			ProductSync::schedule( (int) $post_id );
+		}
+	}
+
+	/**
+	 * Cron callback: send one product. Never throws.
+	 *
+	 * @param mixed $post_id Post ID.
+	 */
+	public static function send_product( $post_id ): void {
+		try {
+			( new ProductSync( new Client(), new RetryPolicy() ) )->send( (int) $post_id );
+		} catch ( \Throwable $e ) {
+			unset( $e ); // ProductSync records its own errors; this only guards the cron run.
 		}
 	}
 

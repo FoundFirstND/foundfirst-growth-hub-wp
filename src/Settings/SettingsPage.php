@@ -13,6 +13,8 @@ use FoundFirst\GrowthHub\Leads\Status;
 use FoundFirst\GrowthHub\Leads\WpdbQueue;
 use FoundFirst\GrowthHub\Options;
 use FoundFirst\GrowthHub\Plugin;
+use FoundFirst\GrowthHub\Products\ProductSettings;
+use FoundFirst\GrowthHub\Products\ProductSync;
 use FoundFirst\GrowthHub\Promo\PromoService;
 use FoundFirst\GrowthHub\Reporting\SiteReporter;
 use FoundFirst\GrowthHub\Reviews\ReviewsService;
@@ -107,6 +109,8 @@ final class SettingsPage {
 			$this->notice( 'success', __( 'Settings saved.', 'foundfirst-growth-hub' ) );
 		}
 
+		$this->save_products();
+
 		FormSpamCheck::flush();
 
 		if ( Options::base_url() !== $old_url || Options::site_key() !== $old_key ) {
@@ -119,6 +123,32 @@ final class SettingsPage {
 		}
 
 		$this->back();
+	}
+
+	/**
+	 * Save the product posts switch and mapping. Switching on (or changing the post type) marks
+	 * every product already published as seen, so only new ones are sent.
+	 */
+	private function save_products(): void {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- handle_save() checked the nonce.
+		$was_on   = ProductSettings::enabled();
+		$old_type = (string) ProductSettings::get( 'post_type' );
+		$on       = ! empty( $_POST['ffgh_products_enabled'] );
+		$posted   = isset( $_POST['ffgh_products'] ) && is_array( $_POST['ffgh_products'] ) ? wp_unslash( $_POST['ffgh_products'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- ProductSettings::save() sanitizes every key.
+		// phpcs:enable
+
+		$mapping = array_merge( ProductSettings::mapping(), is_array( $posted ) ? $posted : array() );
+		foreach ( array( 'available_terms', 'fact_taxonomies' ) as $list ) {
+			$mapping[ $list ] = is_array( $posted[ $list ] ?? null ) ? $posted[ $list ] : array();
+		}
+		$mapping['excluded_fields'] = array_map( 'trim', explode( ',', (string) ( $posted['excluded_fields'] ?? implode( ',', (array) ProductSettings::get( 'excluded_fields' ) ) ) ) );
+
+		ProductSettings::save( $mapping );
+		Options::set( ProductSettings::ENABLED, $on ? '1' : '0' );
+
+		if ( $on && ( ! $was_on || ProductSettings::get( 'post_type' ) !== $old_type ) ) {
+			ProductSync::mark_existing_seen();
+		}
 	}
 
 	/**
@@ -177,13 +207,15 @@ final class SettingsPage {
 			return;
 		}
 
-		$queue      = new WpdbQueue();
-		$pending    = $queue->count( QueueStore::PENDING );
-		$failed     = $queue->count( QueueStore::FAILED );
-		$has_key    = '' !== Options::site_key();
-		$success_at = Status::last_success();
-		$error      = Status::last_error();
-		$report     = SiteReporter::last();
+		$queue         = new WpdbQueue();
+		$pending       = $queue->count( QueueStore::PENDING );
+		$failed        = $queue->count( QueueStore::FAILED );
+		$has_key       = '' !== Options::site_key();
+		$success_at    = Status::last_success();
+		$error         = Status::last_error();
+		$report        = SiteReporter::last();
+		$products      = ProductSettings::mapping();
+		$products_last = ProductSettings::last();
 		try {
 			$unprotected = FormSpamCheck::unprotected();
 		} catch ( \Throwable $e ) {
@@ -255,6 +287,9 @@ final class SettingsPage {
 						</td>
 					</tr>
 				</table>
+
+				<?php $this->render_products( $products, $products_last ); ?>
+
 				<?php submit_button( __( 'Save settings', 'foundfirst-growth-hub' ) ); ?>
 			</form>
 
@@ -330,6 +365,112 @@ final class SettingsPage {
 				</form>
 			<?php endif; ?>
 		</div>
+		<?php
+	}
+
+	/**
+	 * The Product posts section of the settings form.
+	 *
+	 * @param array<string, mixed>                              $mapping Mapping.
+	 * @param array{time: int, ok: bool, message: string}|null $last    Last send.
+	 */
+	private function render_products( array $mapping, ?array $last ): void {
+		$post_types = get_post_types( array( 'public' => true ), 'objects' );
+		$taxonomies = get_object_taxonomies( (string) $mapping['post_type'], 'objects' );
+		$statuses   = '' !== $mapping['status_taxonomy'] && taxonomy_exists( (string) $mapping['status_taxonomy'] )
+			? get_terms(
+				array(
+					'taxonomy'   => (string) $mapping['status_taxonomy'],
+					'hide_empty' => false,
+				)
+			)
+			: array();
+		$fields     = array(
+			'price_field'      => __( 'Price field', 'foundfirst-growth-hub' ),
+			'sale_price_field' => __( 'Sale price field', 'foundfirst-growth-hub' ),
+			'call_field'       => __( 'Call for price field (true/false)', 'foundfirst-growth-hub' ),
+			'image_field'      => __( 'Photo field if there\'s no Featured Image', 'foundfirst-growth-hub' ),
+			'highlights_field' => __( 'Highlights field (one per line)', 'foundfirst-growth-hub' ),
+			'specs_field'      => __( 'Extra specs field ("Label: Value" lines)', 'foundfirst-growth-hub' ),
+		);
+		?>
+		<h2><?php esc_html_e( 'Product posts', 'foundfirst-growth-hub' ); ?></h2>
+		<p class="description" style="max-width:48em"><?php esc_html_e( 'When a product is published while available, it is sent to Growth Hub, which drafts Facebook, Instagram and Google posts from its details for approval. Products already published when you switch this on are never sent. Changes to a product already sent (a new price, sold, pending) are sent too, so a post that hasn\'t gone out yet is redrafted or skipped.', 'foundfirst-growth-hub' ); ?></p>
+		<?php if ( ! function_exists( 'get_field_objects' ) ) : ?>
+			<div class="notice notice-warning inline"><p><?php esc_html_e( 'Advanced Custom Fields is not active, so no product details can be read.', 'foundfirst-growth-hub' ); ?></p></div>
+		<?php endif; ?>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Product posts', 'foundfirst-growth-hub' ); ?></th>
+				<td><label><input type="checkbox" name="ffgh_products_enabled" value="1" <?php checked( ProductSettings::enabled() ); ?>> <?php esc_html_e( 'Send new products to Growth Hub', 'foundfirst-growth-hub' ); ?></label></td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="ffgh_products_post_type"><?php esc_html_e( 'Products are', 'foundfirst-growth-hub' ); ?></label></th>
+				<td>
+					<select id="ffgh_products_post_type" name="ffgh_products[post_type]">
+						<?php foreach ( $post_types as $type ) : ?>
+							<option value="<?php echo esc_attr( $type->name ); ?>" <?php selected( $mapping['post_type'], $type->name ); ?>><?php echo esc_html( $type->labels->name . ' (' . $type->name . ')' ); ?></option>
+						<?php endforeach; ?>
+					</select>
+					<p class="description"><?php esc_html_e( 'Save after changing this to see its taxonomies below.', 'foundfirst-growth-hub' ); ?></p>
+				</td>
+			</tr>
+			<?php foreach ( $fields as $key => $label ) : ?>
+				<tr>
+					<th scope="row"><label for="ffgh_products_<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
+					<td><input type="text" class="regular-text code" id="ffgh_products_<?php echo esc_attr( $key ); ?>" name="ffgh_products[<?php echo esc_attr( $key ); ?>]" value="<?php echo esc_attr( (string) $mapping[ $key ] ); ?>"></td>
+				</tr>
+			<?php endforeach; ?>
+			<tr>
+				<th scope="row"><label for="ffgh_products_status_taxonomy"><?php esc_html_e( 'Availability from', 'foundfirst-growth-hub' ); ?></label></th>
+				<td>
+					<select id="ffgh_products_status_taxonomy" name="ffgh_products[status_taxonomy]">
+						<option value=""><?php esc_html_e( '(none)', 'foundfirst-growth-hub' ); ?></option>
+						<?php foreach ( $taxonomies as $taxonomy ) : ?>
+							<option value="<?php echo esc_attr( $taxonomy->name ); ?>" <?php selected( $mapping['status_taxonomy'], $taxonomy->name ); ?>><?php echo esc_html( $taxonomy->labels->name ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Counts as available', 'foundfirst-growth-hub' ); ?></th>
+				<td>
+					<?php if ( is_array( $statuses ) && array() !== $statuses ) : ?>
+						<?php foreach ( $statuses as $term ) : ?>
+							<label style="margin-right:1em"><input type="checkbox" name="ffgh_products[available_terms][]" value="<?php echo esc_attr( $term->slug ); ?>" <?php checked( in_array( $term->slug, (array) $mapping['available_terms'], true ) ); ?>> <?php echo esc_html( $term->name ); ?></label>
+						<?php endforeach; ?>
+						<p class="description"><?php esc_html_e( 'Only products with one of these are ever sent. Until one is ticked, nothing is sent.', 'foundfirst-growth-hub' ); ?></p>
+					<?php else : ?>
+						<p class="description"><?php esc_html_e( 'No terms yet. Add them (e.g. Available, Sale Pending, Sold), then come back to tick the available ones.', 'foundfirst-growth-hub' ); ?></p>
+					<?php endif; ?>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Also send as facts', 'foundfirst-growth-hub' ); ?></th>
+				<td>
+					<?php foreach ( $taxonomies as $taxonomy ) : ?>
+						<?php
+						if ( $taxonomy->name === $mapping['status_taxonomy'] ) {
+							continue;
+						}
+						?>
+						<label style="margin-right:1em"><input type="checkbox" name="ffgh_products[fact_taxonomies][]" value="<?php echo esc_attr( $taxonomy->name ); ?>" <?php checked( in_array( $taxonomy->name, (array) $mapping['fact_taxonomies'], true ) ); ?>> <?php echo esc_html( $taxonomy->labels->name ); ?></label>
+					<?php endforeach; ?>
+					<p class="description"><?php esc_html_e( 'Every ACF field shown for a product is sent as a fact (hidden ones never are), plus these taxonomies.', 'foundfirst-growth-hub' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="ffgh_products_excluded"><?php esc_html_e( 'Fields to leave out', 'foundfirst-growth-hub' ); ?></label></th>
+				<td>
+					<input type="text" class="regular-text code" id="ffgh_products_excluded" name="ffgh_products[excluded_fields]" value="<?php echo esc_attr( implode( ', ', (array) $mapping['excluded_fields'] ) ); ?>">
+					<p class="description"><?php esc_html_e( 'ACF field names, comma separated. Photos, links and the price fields are always left out.', 'foundfirst-growth-hub' ); ?></p>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Last product sent', 'foundfirst-growth-hub' ); ?></th>
+				<td><?php echo null !== $last ? esc_html( self::format_time( (int) $last['time'] ) . ': ' . $last['message'] ) : esc_html__( 'None yet', 'foundfirst-growth-hub' ); ?></td>
+			</tr>
+		</table>
 		<?php
 	}
 
