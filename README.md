@@ -171,6 +171,7 @@ For sites with a product catalog (Blake's Marine: the **Units** post type with A
 2. Check the mapping. The defaults are Blake's fields:
    - `price`, `sale_price` and `call_for_price`;
    - the Featured Image, else `photo_1`;
+   - the model field, `sb_size` ("Size / model"), sent as **Model** when filled in (otherwise the `model` field is);
    - `highlights` and `additional_specs`;
    - availability from **Statuses**;
    - Make, Condition and Unit type as facts;
@@ -179,7 +180,7 @@ For sites with a product catalog (Blake's Marine: the **Units** post type with A
 
 How it behaves:
 - **When it sends:** a save sends the product about a minute later through WP-Cron. It goes the first time the product is published and available. After that, only changes are sent (a new price, sold, pending), so Growth Hub can redraft the post or skip one that hasn't posted yet.
-- **What it sends:** only fields shown for the product's current choices, so stale hidden ACF values never reach a caption. Numbers keep their units. With call for price, no price is sent.
+- **What it sends:** only fields shown for the product's current choices, so stale hidden ACF values never reach a caption. Numbers keep their units. ACF taxonomy fields go as term names, never IDs; Status is never a fact; each label is sent once. With call for price, no price is sent.
 - **Failures:** Growth Hub unreachable means retries for up to a day (1, 5, 15, 60 minutes, then hourly). A refused product (422) isn't retried; the settings page says why under **Last product sent**.
 
 ### Updates

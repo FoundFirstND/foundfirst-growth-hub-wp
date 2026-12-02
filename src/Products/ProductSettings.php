@@ -38,6 +38,7 @@ final class ProductSettings {
 		'sale_price_field' => 'sale_price',
 		'call_field'       => 'call_for_price',
 		'image_field'      => 'photo_1',
+		'model_field'      => 'sb_size',
 		'highlights_field' => 'highlights',
 		'specs_field'      => 'additional_specs',
 		'status_taxonomy'  => 'unit_status',
@@ -87,7 +88,7 @@ final class ProductSettings {
 	public static function save( array $mapping ): void {
 		$clean = array();
 
-		foreach ( array( 'post_type', 'price_field', 'sale_price_field', 'call_field', 'image_field', 'highlights_field', 'specs_field', 'status_taxonomy' ) as $key ) {
+		foreach ( array( 'post_type', 'price_field', 'sale_price_field', 'call_field', 'image_field', 'model_field', 'highlights_field', 'specs_field', 'status_taxonomy' ) as $key ) {
 			$clean[ $key ] = sanitize_key( (string) ( $mapping[ $key ] ?? '' ) );
 		}
 
