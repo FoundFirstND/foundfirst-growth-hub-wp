@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1 (2026-12-02)
+
+Fixes from testing product posts on Blake's Marine's site.
+
+- **Product posts:** ACF taxonomy fields (Status, Condition, Make, Unit type) are sent as term names, never term IDs. An ID that can't be looked up is left out.
+- **Product posts:** Status (the availability taxonomy, by any of its names) is never sent as a fact. It only decides available or sold.
+- **Product posts:** each fact label is sent once; the first wins.
+- **Product posts:** new **Model field** mapping, defaulting to `sb_size` ("Size / model"). When it's filled in it's sent as **Model**, so a SnoBear reads "2026 SnoBear TL". A unit without it keeps its regular `model` field.
+
 ## 0.8.0 (2026-12-02)
 
 - **Product posts:** a new product (for Blake's Marine, a **Unit**) is sent to Growth Hub (`POST /api/v1/products`), which drafts Facebook, Instagram and Google posts from its details for approval.
