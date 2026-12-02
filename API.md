@@ -1,6 +1,6 @@
 # Growth Hub API (v1)
 
-The API the FoundFirst WordPress plugin uses to send website form leads to Growth Hub, fetch the promo banner and Google reviews, and send a daily site report. It's for that plugin only. There's no public signup and no user accounts.
+The API the FoundFirst WordPress plugin uses to send website form leads to Growth Hub, fetch the promo banner and Google reviews, send a daily site report, and send new products for product posts. It's for that plugin only. There's no public signup and no user accounts.
 
 - Base URL: `https://app.foundfirst.us/api/v1` (locally `http://growth-hub.test/api/v1`)
 - JSON in, JSON out. Always send `Accept: application/json`.
@@ -376,3 +376,66 @@ Versions must look like versions (`6.9.1`, `8.3.14-1ubuntu`, `0.7.0-beta.1`).
 - **429**: rate limit. This counts toward the same 30 a minute as the other endpoints. One report a day never gets near it.
 
 Reports are kept for 90 days.
+
+## POST /products
+
+Product posts: when a product (for Blake's Marine, a `unit`) is published while available, the plugin sends it here. Growth Hub drafts captions from these fields only, brands the photo for Facebook, Instagram and Google, and emails the business for approval. The business comes from the site key, never the body.
+
+```bash
+curl -X POST https://app.foundfirst.us/api/v1/products \
+  -H "Authorization: Bearer ghk_..." \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "external_id": "unit:812",
+    "title": "2021 Bennington 22 SSBXP",
+    "url": "https://blakesmarine.com/units/2021-bennington-22-ssbxp/",
+    "image_url": "https://blakesmarine.com/wp-content/uploads/2026/12/bennington.jpg",
+    "price": 45995,
+    "sale_price": 42995,
+    "call_for_price": false,
+    "available": true,
+    "status_label": "Available",
+    "facts": [
+      {"label": "Year", "value": "2021"},
+      {"label": "Make", "value": "Bennington"},
+      {"label": "Model", "value": "22 SSBXP"},
+      {"label": "Condition", "value": "Used"},
+      {"label": "Unit type", "value": "Pontoon"},
+      {"label": "Length", "value": "22 ft"},
+      {"label": "Engine make / model", "value": "Yamaha F150"},
+      {"label": "Horsepower", "value": "150 HP"},
+      {"label": "Engine hours", "value": "85 hrs"}
+    ],
+    "highlights": ["Tritoon package", "Bimini top"]
+  }'
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `external_id` | string, max 100, letters, digits and `:_-.` | yes | Stable per product, e.g. `unit:{post ID}`. The duplicate guard: the same ID never makes a second post |
+| `title` | string, max 200 | yes | |
+| `url` | URL, max 2048 | yes | Must be on the business's website (or a subdomain) |
+| `image_url` | URL, max 2048 | yes | The main photo (Featured Image, else `photo_1`). Must be on the website, a subdomain, or a host in `PRODUCT_POSTS_EXTRA_IMAGE_HOSTS`. JPEG, PNG or WebP, up to 15 MB |
+| `price` | number or null | no | Whole dollars are fine. Ignored with `call_for_price` |
+| `sale_price` | number or null | no | When set, the site shows `price` crossed out |
+| `call_for_price` | boolean | yes | The site shows "Call for price" instead of a number. No price is kept at all |
+| `available` | boolean | yes | From the availability mapping (Statuses). Only available products are ever posted |
+| `status_label` | string, max 100 | no | The status term's name, e.g. "Sale Pending". Shown in the skip note |
+| `facts` | array of `{label, value}` (each max 60/300), at most 40 | yes (may be empty) | Only fields shown for the unit's current spec set, never stale hidden ACF values. Make, Condition and Unit type come from their taxonomies |
+| `highlights` | array of strings (each max 200), at most 10 | no | One selling point per item |
+
+### Responses
+
+Always JSON: `{"result": "...", "id": 123}`.
+
+- **202 `started`**: a new product post was created.
+- **200 `redrafting`**: the product changed before it posted, so it's drafted again and needs a new approval (an older approval link stops working).
+- **200 `skipped`**: it's no longer available (`available: false`) and hadn't posted, so it won't.
+- **200 `unchanged`**: the same as last time (a changed `status_label` alone counts as the same). Safe to retry.
+- **200 `already_done`**: it already posted or was skipped. Nothing more happens.
+- **200 `not_available`**: a new product that isn't available. Nothing is made.
+- **200 `not_enabled`**: product posts are off for this business.
+- **401**: bad or revoked key (don't retry).
+- **422**: a field is wrong, or a link isn't on the business's website (don't retry).
+- **429**: rate limit (shared 30 a minute).
