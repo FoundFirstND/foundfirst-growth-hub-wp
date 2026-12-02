@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0 (2026-12-02)
+
+- **Product posts:** a new product (for Blake's Marine, a **Unit**) is sent to Growth Hub (`POST /api/v1/products`), which drafts Facebook, Instagram and Google posts from its details for approval.
+  - **Settings → Growth Hub → Product posts:** the switch, which post type is a product (Units by default), and the mapping:
+    - price, sale price and call for price fields;
+    - the photo (Featured Image, else a photo field) and highlights;
+    - an extra specs field ("Label: Value" lines);
+    - which taxonomy gives availability, and **which of its terms count as available** (nothing is sent until one is ticked);
+    - which taxonomies are also sent as facts (Make, Condition, Unit type), and fields to leave out.
+  - **Facts:** every ACF field shown for the product, with units ("22 ft", "150 HP") and choice labels. Fields hidden by ACF's conditional logic are never sent, even though ACF keeps their old values (a unit switched from Boat to Pontoon doesn't send its old Hull). With call for price, no price is sent.
+  - **When it sends:**
+    - A save schedules one send a minute later (WP-Cron), after ACF and the taxonomy boxes have saved.
+    - A product is first sent when it's published **and** available. After that, a change (a new price, sold, pending) is sent so Growth Hub can redraft the post or skip one that hasn't gone out.
+    - The same details again aren't sent.
+    - Products already published when the switch is turned on are never sent.
+  - **Never lost, never in the way:** it runs only in WP-Cron, never in a visitor's page view. A timeout, 429 or 5xx is retried after 1, 5, 15 and 60 minutes, then hourly for a day; a 4xx is never retried.
+  - **Status:** the settings page shows **Last product sent**.
+- Deactivating stops pending product sends. Deleting the plugin also removes the per-product markers.
+- `API.md` updated with the `/products` section from Growth Hub.
+
 ## 0.7.1 (2026-11-28)
 
 - **Spam protection notice:** **Settings → Growth Hub** lists every form that sends to Growth Hub but has no Honeypot, reCAPTCHA or Turnstile field, with its page and an **Edit in Elementor** link.

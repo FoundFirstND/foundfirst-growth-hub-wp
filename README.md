@@ -163,13 +163,32 @@ Once a day (WP-Cron) the plugin sends Growth Hub a short report for FoundFirst's
 - **Status:** the settings page shows **Last site report** (when, and "Sent" or what went wrong).
 - No site key, no report.
 
+### Product posts
+
+For sites with a product catalog (Blake's Marine: the **Units** post type with ACF fields). **Settings → Growth Hub → Product posts**:
+
+1. Tick **Send new products to Growth Hub** and pick the post type (Units by default). Units already published at that moment are marked as seen and never sent.
+2. Check the mapping. The defaults are Blake's fields:
+   - `price`, `sale_price` and `call_for_price`;
+   - the Featured Image, else `photo_1`;
+   - `highlights` and `additional_specs`;
+   - availability from **Statuses**;
+   - Make, Condition and Unit type as facts;
+   - `featured`, `video_url` and `spec_set` left out.
+3. Under **Counts as available**, tick the Status terms that mean "for sale" (e.g. Available). Until one is ticked, nothing is sent.
+
+How it behaves:
+- **When it sends:** a save sends the product about a minute later through WP-Cron. It goes the first time the product is published and available. After that, only changes are sent (a new price, sold, pending), so Growth Hub can redraft the post or skip one that hasn't posted yet.
+- **What it sends:** only fields shown for the product's current choices, so stale hidden ACF values never reach a caption. Numbers keep their units. With call for price, no price is sent.
+- **Failures:** Growth Hub unreachable means retries for up to a day (1, 5, 15, 60 minutes, then hourly). A refused product (422) isn't retried; the settings page says why under **Last product sent**.
+
 ### Updates
 
 The plugin uses [plugin-update-checker](https://github.com/YahnisElsts/plugin-update-checker). WordPress checks this repo's latest GitHub release twice a day and shows the normal "update available" notice. Only the `foundfirst-growth-hub.zip` attached to a release is installed. Git checkouts (the local symlinked copy) never update themselves.
 
 ### Uninstall
 
-Deactivating stops the retry and site report cron but keeps the settings and queued leads. **Deleting** the plugin removes its settings, cached promo and reviews, cron events and the queue table.
+Deactivating stops the retry, site report and product send cron but keeps the settings and queued leads. **Deleting** the plugin removes its settings, cached promo and reviews, cron events, the queue table and the per-product markers.
 
 ## Local development
 
