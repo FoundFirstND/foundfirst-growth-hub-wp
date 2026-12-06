@@ -276,4 +276,36 @@ final class LeadSenderTest extends TestCase {
 		$this->assertStringContainsString( 'could not be queued', Status::last_error()['message'] );
 		$this->assertCount( 1, $this->mails );
 	}
+
+	public function test_an_email_signup_goes_to_subscribers_now_and_on_retry_without_the_queue_marker(): void {
+		$this->http->push( new Response( 503 ), $this->created() );
+		$signup = array(
+			'idempotency_key' => 'signup-1',
+			'email'           => 'jane@example.com',
+			'consent'         => true,
+			'consent_text'    => 'Email me deals.',
+		);
+
+		$this->sender->submit( $signup, '/subscribers' );
+		$this->now = self::START + 60;
+		$this->sender->process_queue();
+
+		$this->assertCount( 2, $this->http->requests );
+		foreach ( $this->http->requests as $request ) {
+			$this->assertSame( '/subscribers', $request['path'] );
+			$this->assertSame( $signup, $request['body'] );
+		}
+		$this->assertSame( array(), $this->queue->rows );
+	}
+
+	public function test_a_queued_row_can_only_go_to_leads_or_subscribers(): void {
+		$this->http->push( new Response( 503 ), $this->created() );
+
+		$this->sender->submit( $this->payload(), '/subscribers' );
+		$this->queue->rows[1]['payload'][ LeadSender::PATH_KEY ] = '/site-report';
+		$this->now = self::START + 60;
+		$this->sender->process_queue();
+
+		$this->assertSame( '/leads', $this->http->requests[1]['path'] );
+	}
 }

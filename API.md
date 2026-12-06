@@ -84,6 +84,9 @@ curl -X POST https://app.foundfirst.us/api/v1/leads \
 | `marketing_consent_text` | string | **Required when `marketing_consent` is `true`**, max 1000. The exact VIP box wording the visitor saw, e.g. "Yes, text me VIP deals from Bry's Guide Service. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out." |
 | `age_confirmed` | boolean | Optional, default `false`. `true` only when the visitor confirmed they're 21 or older (a separate checkbox, unticked by default). **Age-gated (21+) businesses refuse VIP joins without it.** Other businesses ignore it. |
 | `age_confirmation_text` | string | **Required when `age_confirmed` is `true`**, max 1000. The exact age confirmation wording the visitor saw, e.g. "I confirm I'm 21 or older." Stored on the VIP consent record. |
+| `email_consent` | boolean | Optional, default `false`. `true` only when the visitor ticked a **separate, unticked-by-default email list box** (deals and news by email). Text consent and the VIP box never count. Needs an `email`. |
+| `email_consent_text` | string | **Required when `email_consent` is `true`**, max 1000. The exact email box wording the visitor saw, e.g. "Email me new arrivals and deals. Unsubscribe anytime." |
+| `email_list` | string | Optional list tag for the email list, e.g. `inventory-alerts`: lowercase letters, numbers and dashes, max 50. |
 | `submitted_at` | string | Optional ISO 8601 date with its offset. Defaults to when Growth Hub received it. |
 | `ip` | string | Optional visitor IP address (IPv4 or IPv6). Stored on the consent record. |
 
@@ -99,6 +102,7 @@ Unknown fields are ignored.
 - If `marketing_consent` is `true`, the business's VIP texts are turned on, and the phone is valid and hasn't opted out, the visitor joins the VIP list: a marketing consent record is stored (source "website form", page, the `marketing_consent_text` wording, time, IP) and they get the VIP confirmation text right away (the business's custom confirmation, if it has one). Missing or `false` never joins anyone. If VIP texts are off for the business, the lead is still accepted and the box is kept on the lead, but nobody joins.
 - **Only the phone typed on the form joins.** If the lead matched a contact by email that has a different phone, the typed phone joins as its own contact, and the consent is tied to that number.
 - **Age-gated (21+) businesses** (ForksOnTap, FargoOnTap) also need `age_confirmed: true` with `age_confirmation_text`; the wording is stored on the consent record. Without it the VIP join is refused (and logged), but the lead is still accepted, with no marketing consent. Both fields are kept on the submission.
+- If `email_consent` is `true`, the visitor joins the business's **email list** (any plan): an email consent record is stored (source "website form lead", page, the `email_consent_text` wording, time, IP), tagged `website-form` and the `email_list` tag. Someone who unsubscribed or whose address was cleaned stays off the list (the consent is still recorded).
 - If the business has **Text form leads back** turned on, the lead consented and gave a valid phone, texting is approved and they haven't opted out (STOP), they get the business's thank-you text right away.
 
 ### Responses
@@ -147,7 +151,7 @@ HTTP/1.1 422 Unprocessable Content
 }
 ```
 
-Other messages you may see: `"The phone number is not a valid US phone number."`, `"Send the exact consent checkbox wording when sms_consent is true."` and `"Send the exact VIP checkbox wording when marketing_consent is true."`.
+Other messages you may see: `"The phone number is not a valid US phone number."`, `"Send the exact consent checkbox wording when sms_consent is true."` and `"Send the exact VIP checkbox wording when marketing_consent is true."`. With the email box: `"An email address is required when email_consent is true."` and `"Send the exact email checkbox wording when email_consent is true."`.
 
 ### The checkbox wording (review requests)
 
@@ -186,6 +190,57 @@ Added in Session 14; older plugin versions keep working (the fields are optional
 4. **Never retry a 401 or 422.** The request won't succeed by repeating it. Log it and show it in the plugin's admin screen.
 
 The key is unique per site connection, so two different sites using the same UUID by chance don't collide.
+
+## POST /subscribers
+
+Email list signups from the plugin's `[growthhub_signup]` form. Every plan has an email list, Audit only and Product posts included (no texting is involved). The business comes from the site key, never the body.
+
+```bash
+curl -X POST https://app.foundfirst.us/api/v1/subscribers \
+  -H "Authorization: Bearer ghk_..." \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idempotency_key": "5d1c0b9e-0000-4000-8000-000000000001",
+    "email": "jane@example.com",
+    "name": "Jane Doe",
+    "consent": true,
+    "consent_text": "Email me when new boats arrive. Unsubscribe anytime.",
+    "list": "inventory-alerts",
+    "page_url": "https://blakesmarine.com/inventory/",
+    "submitted_at": "2026-12-05T14:30:00-06:00",
+    "ip": "203.0.113.9"
+  }'
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `idempotency_key` | string | **Required**, max 100. A UUID per signup, kept for retries (see [Idempotency and retries](#idempotency-and-retries-for-the-plugin)). |
+| `email` | string | **Required**, a valid email, max 255. |
+| `name` | string | Optional, max 255. Split into first name (the first word) and last name (the rest). |
+| `consent` | boolean | **Required, must be `true`**: the visitor ticked the unticked-by-default box. |
+| `consent_text` | string | **Required**, max 1000. The exact checkbox wording the visitor saw. Stored word for word. |
+| `list` | string | Optional list tag, e.g. `inventory-alerts`: lowercase letters, numbers and dashes, max 50. |
+| `page_url` | string | Optional URL, max 2048. |
+| `submitted_at` | string | Optional ISO 8601 date with its offset. Defaults to when Growth Hub received it. |
+| `ip` | string | Optional visitor IP address. Stored on the consent record. |
+| `honeypot` | string | Optional. If it's filled in, the signup is treated as a bot: 200 with `{"data": {"ignored": true}}` and nothing is stored. (The plugin catches its own honeypot and never sends those.) |
+
+### What happens
+
+- The address (lowercased) is added to the business's email list, or matched to the one already there. Each signup stores its own consent record (wording, page, time, IP, list tag); an earlier one is never changed.
+- The subscriber is tagged `website-signup` and the `list` tag. A known subscriber gets the new tag and any name it was missing.
+- **Someone who unsubscribed** and signs up again here is re-added as **waiting to confirm** (pending): they must confirm by email before they're emailed. Website form leads never re-add anyone.
+- **A cleaned (bad) address** never comes back; the consent is still recorded.
+- The response is the same whether the address was new, already on the list or unsubscribed, so the site shows everyone the same thanks.
+
+### Responses
+
+- **201**: `{"data": {"id": 812, "duplicate": false, "received_at": "2026-12-05T20:30:01+00:00"}}`
+- **200**: the same `idempotency_key` again: the original signup, with `"duplicate": true`. Safe to retry.
+- **401**: bad or revoked key (don't retry).
+- **422**: a field is wrong (don't retry). Messages include `"The visitor must tick the consent box."`, `"Send the exact consent checkbox wording."` and `"The list must be lowercase letters, numbers and dashes, up to 50 characters."`
+- **429**: rate limit (shared 30 a minute).
 
 ## GET /promo
 

@@ -20,12 +20,16 @@ final class LeadPayload {
 	private const MAX_FIELD_VALUE  = 2000;
 	private const MAX_CONSENT_TEXT = 1000;
 
+	/** A list tag Growth Hub accepts (API.md), e.g. "inventory-alerts". */
+	public const LIST_TAG_PATTERN = '/^[a-z0-9-]{1,50}$/';
+
 	/**
 	 * Build the request body.
 	 *
 	 * @param array $input Keys: idempotency_key, name, email, phone, message, fields (label => value),
 	 *                     page_url, form_name, sms_consent, consent_text, marketing_consent,
-	 *                     marketing_consent_text, age_confirmed, age_confirmation_text, submitted_at, ip.
+	 *                     marketing_consent_text, age_confirmed, age_confirmation_text, email_consent,
+	 *                     email_consent_text, email_list, submitted_at, ip.
 	 * @return array
 	 */
 	public static function build( array $input ): array {
@@ -74,6 +78,20 @@ final class LeadPayload {
 			} else {
 				$body[ $flag ] = false;
 			}
+		}
+
+		// The email box needs an email to add (API.md: required when email_consent is true).
+		$email_text = self::text( $input['email_consent_text'] ?? '', self::MAX_CONSENT_TEXT );
+		if ( true === ( $input['email_consent'] ?? false ) && '' !== $email_text && isset( $body['email'] ) ) {
+			$body['email_consent']      = true;
+			$body['email_consent_text'] = $email_text;
+
+			$list = self::text( $input['email_list'] ?? '', 50 );
+			if ( 1 === preg_match( self::LIST_TAG_PATTERN, $list ) ) {
+				$body['email_list'] = $list;
+			}
+		} else {
+			$body['email_consent'] = false;
 		}
 
 		$extra = self::fields( $fields );
@@ -129,7 +147,7 @@ final class LeadPayload {
 	 * @param mixed $value Value.
 	 * @param int   $max   Max characters.
 	 */
-	private static function text( $value, int $max ): string {
+	public static function text( $value, int $max ): string {
 		if ( ! is_scalar( $value ) ) {
 			return '';
 		}

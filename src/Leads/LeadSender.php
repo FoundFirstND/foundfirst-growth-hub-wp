@@ -35,6 +35,12 @@ final class LeadSender {
 	/** Keep failed leads this long so they can be retried, then delete them (personal data). */
 	private const KEEP_FAILED = 30 * 86400;
 
+	/**
+	 * Queued payload key for the endpoint, for anything that isn't a lead (email signups go to
+	 * /subscribers). Stripped before sending. Rows without it are leads, as before 0.9.0.
+	 */
+	public const PATH_KEY = 'ffgh_path';
+
 	/** Lock lifetime, in case a cron run dies without releasing it. */
 	private const LOCK_TTL = 300;
 
@@ -68,19 +74,22 @@ final class LeadSender {
 	 * Handle a new form submission: queue it, then try to send it right away with a short
 	 * timeout. Never throws.
 	 *
-	 * @param array $payload POST /leads body including idempotency_key.
+	 * @param array  $payload Request body including idempotency_key.
+	 * @param string $path    Endpoint: /leads, or /subscribers for an email signup.
 	 */
-	public function submit( array $payload ): void {
+	public function submit( array $payload, string $path = '/leads' ): void {
 		$now = $this->now();
 
+		$queued = '/leads' === $path ? $payload : array( self::PATH_KEY => $path ) + $payload;
+
 		// next_attempt_at a minute out: a cron run starting during this request won't send it twice.
-		$lead = $this->queue->insert( $payload, $now, $now + 60, $now + RetryPolicy::GIVE_UP_AFTER );
+		$lead = $this->queue->insert( $queued, $now, $now + 60, $now + RetryPolicy::GIVE_UP_AFTER );
 
 		$timeout = (int) apply_filters( 'ffgh_send_timeout', 5 );
 
 		if ( null === $lead ) {
 			// The table is unavailable. Still try once; if that fails there is nowhere to keep it.
-			$response = $this->http->request( 'POST', '/leads', $payload, $timeout );
+			$response = $this->http->request( 'POST', $path, $payload, $timeout );
 			if ( $response->is_success() ) {
 				Status::record_success( $now );
 			} else {
@@ -145,7 +154,11 @@ final class LeadSender {
 	 * @param int        $timeout Seconds.
 	 */
 	private function attempt( QueuedLead $lead, int $timeout ): void {
-		$response = $this->http->request( 'POST', '/leads', $lead->payload, $timeout );
+		$body = $lead->payload;
+		$path = '/subscribers' === ( $body[ self::PATH_KEY ] ?? null ) ? '/subscribers' : '/leads';
+		unset( $body[ self::PATH_KEY ] );
+
+		$response = $this->http->request( 'POST', $path, $body, $timeout );
 		$now      = $this->now();
 		$attempts = $lead->attempts + 1;
 

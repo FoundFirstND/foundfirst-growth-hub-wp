@@ -48,6 +48,7 @@ final class LeadPayloadTest extends TestCase {
 				'consent_text'      => 'Yes, text me about my request.',
 				'marketing_consent' => false,
 				'age_confirmed'     => false,
+				'email_consent'     => false,
 				'fields'            => array(
 					'Service' => 'Driveway plowing',
 					'Extras'  => 'Plowing, Salting',
@@ -74,6 +75,7 @@ final class LeadPayloadTest extends TestCase {
 				'sms_consent'       => false,
 				'marketing_consent' => false,
 				'age_confirmed'     => false,
+				'email_consent'     => false,
 			),
 			$body
 		);
@@ -239,5 +241,34 @@ final class LeadPayloadTest extends TestCase {
 
 		$this->assertSame( 1000, mb_strlen( $body['marketing_consent_text'] ) );
 		$this->assertSame( 1000, mb_strlen( $body['age_confirmation_text'] ) );
+	}
+
+	public function test_email_consent_needs_an_email_so_the_lead_is_never_rejected(): void {
+		$body = LeadPayload::build(
+			array(
+				'idempotency_key'    => 'k',
+				'phone'              => '(701) 555-0100',
+				'email_consent'      => true,
+				'email_consent_text' => 'Email me deals.',
+			)
+		);
+
+		$this->assertFalse( $body['email_consent'] );
+		$this->assertArrayNotHasKey( 'email_consent_text', $body );
+	}
+
+	public function test_an_email_list_tag_growth_hub_would_reject_is_left_out(): void {
+		$body = LeadPayload::build(
+			array(
+				'idempotency_key'    => 'k',
+				'email'              => 'jane@example.com',
+				'email_consent'      => true,
+				'email_consent_text' => 'Email me deals.',
+				'email_list'         => 'New Boats!',
+			)
+		);
+
+		$this->assertTrue( $body['email_consent'] );
+		$this->assertArrayNotHasKey( 'email_list', $body );
 	}
 }
