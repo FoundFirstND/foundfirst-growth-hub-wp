@@ -23,6 +23,7 @@ use FoundFirst\GrowthHub\Reporting\SiteReporter;
 use FoundFirst\GrowthHub\Reviews\ReviewsRenderer;
 use FoundFirst\GrowthHub\Reviews\ReviewsService;
 use FoundFirst\GrowthHub\Settings\SettingsPage;
+use FoundFirst\GrowthHub\Signup\SignupForm;
 use FoundFirst\GrowthHub\Updates\Updater;
 
 defined( 'ABSPATH' ) || exit;
@@ -57,6 +58,13 @@ final class Plugin {
 	private static ?ReviewsRenderer $reviews = null;
 
 	/**
+	 * Email signup form instance.
+	 *
+	 * @var SignupForm|null
+	 */
+	private static ?SignupForm $signup = null;
+
+	/**
 	 * Register hooks. Called once from the main plugin file.
 	 */
 	public static function boot(): void {
@@ -66,6 +74,10 @@ final class Plugin {
 		add_action( LeadSender::PROCESS_HOOK, array( self::class, 'process_queue' ) );
 		add_action( LeadSender::SWEEP_HOOK, array( self::class, 'process_queue' ) );
 		add_action( SiteReporter::DAILY_HOOK, array( self::class, 'send_site_report' ) );
+
+		// The [growthhub_signup] form posts to admin-post.php, from visitors and logged-in users.
+		add_action( 'admin_post_nopriv_' . SignupForm::ACTION, array( self::class, 'handle_signup' ) );
+		add_action( 'admin_post_' . SignupForm::ACTION, array( self::class, 'handle_signup' ) );
 		add_action( SiteReporter::SOON_HOOK, array( self::class, 'send_site_report' ) );
 
 		// Product posts: a saved product is sent a minute later (ACF and terms save separately).
@@ -183,6 +195,14 @@ final class Plugin {
 	public static function init(): void {
 		self::promo_renderer()->register();
 		self::reviews_renderer()->register();
+		self::signup_form()->register();
+	}
+
+	/**
+	 * admin-post.php: an email signup form was submitted.
+	 */
+	public static function handle_signup(): void {
+		self::signup_form()->handle();
 	}
 
 	/**
@@ -236,6 +256,17 @@ final class Plugin {
 		}
 
 		return self::$renderer;
+	}
+
+	/**
+	 * Shared email signup form.
+	 */
+	public static function signup_form(): SignupForm {
+		if ( null === self::$signup ) {
+			self::$signup = new SignupForm( self::lead_sender() );
+		}
+
+		return self::$signup;
 	}
 
 	/**

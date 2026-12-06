@@ -34,7 +34,8 @@ The API contract is in [API.md](API.md).
    - Each box is sent as ticked **only when the visitor ticked it in this submission**, with its label plus acceptance text (HTML removed, wording unchanged). Unticked or unmapped boxes are sent as `false` with no wording. Nothing is inferred from other fields: a mapped field that isn't an Acceptance or Checkbox field always counts as not ticked, and a warning shows on the settings page. A ticked box with no wording is also sent as `false`, with a warning.
    - The boxes aren't repeated as extra fields.
    - **A text club–only form is fine**: name, phone and the two boxes, with no email or message field. Leave the Email and Message field IDs as they are (a missing field is just skipped) or blank. Each lead still needs a phone or an email.
-5. **Send all other fields as extra fields** (on by default) sends every other field as `Label: value`.
+5. **Email list box** (optional, blank by default): map a separate *Acceptance* (or single *Checkbox*) field, **unticked by default**, e.g. "Email me new arrivals and deals. Unsubscribe anytime." When ticked (and the lead has an email), the lead carries `email_consent: true` with the box's exact wording, and Growth Hub adds the visitor to the business's email list. **Email list tag** (optional) tags them, e.g. `inventory-alerts` (lowercase letters, numbers and dashes; anything else is left out). The SMS and VIP boxes never count as email consent.
+6. **Send all other fields as extra fields** (on by default) sends every other field as `Label: value`.
 
 Each lead also carries the form name, the page URL, the visitor's IP, the submit time and a unique idempotency key. All of it is sent from the server: the site key never reaches the browser.
 
@@ -47,6 +48,20 @@ add_filter( 'ffgh_visitor_ip', fn ( $ip ) => $_SERVER['HTTP_CF_CONNECTING_IP'] ?
 #### Spam protection
 
 Give every form with **Send to Growth Hub** a **Honeypot** field (Elementor Pro, free and invisible to visitors), or a reCAPTCHA or Turnstile field. A bot filling in an unprotected form makes fake leads, and the text-back could text numbers that never asked. **Settings → Growth Hub** lists connected forms without one (from 0.7.1; checked once an hour, and again when you save the settings). They keep working; Growth Hub also holds automated texts past 20 an hour per business.
+
+### Email signup form
+
+`[growthhub_signup]` shows a small email list form: name (optional), email and an **unticked** consent checkbox. Signups go to Growth Hub (`POST /api/v1/subscribers`) through the same never-lose-it queue as leads, and the visitor comes back to the page with a thank-you. Works for every plan, Audit only and Product posts included.
+
+```
+[growthhub_signup list="inventory-alerts" button="Notify me" consent="Email me when new boats arrive. Unsubscribe anytime." name="no" thanks="You're on the list!" class="extra-class"]
+```
+
+- `list`: a tag for this form's signups (lowercase letters, numbers and dashes, up to 50; anything else is left out).
+- `consent`: the checkbox wording, sent word for word as the consent proof. Default: "Yes, email me news and deals from {site name}. I can unsubscribe anytime."
+- `button` (default "Sign up"), `name` (`no` hides the name field), `thanks` (default "Thanks for signing up!"), `class`.
+- **Spam:** a hidden honeypot field; a bot that fills it in sees the thank-you and nothing is sent. The list tag and wording are signed (`wp_hash`), so a changed form is never sent either. There's no nonce on purpose: these pages are often cached longer than a nonce lives, and a stale one would lose real signups.
+- **Styling:** classes `.ffgh-signup`, `.ffgh-signup__field`, `.ffgh-signup__consent`, `.ffgh-signup__button`, `.ffgh-signup__message` (`--error`). It inherits the theme's inputs and buttons.
 
 ### How leads are never lost
 

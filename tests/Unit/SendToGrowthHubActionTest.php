@@ -131,6 +131,7 @@ final class SendToGrowthHubActionTest extends TestCase {
 				'sms_consent'       => false,
 				'marketing_consent' => false,
 				'age_confirmed'     => false,
+				'email_consent'     => false,
 				'fields'            => array( 'Service' => 'Plowing, Salting' ),
 			),
 			$body
@@ -450,5 +451,45 @@ final class SendToGrowthHubActionTest extends TestCase {
 		$this->assertTrue( $body['sms_consent'] );
 		$this->assertSame( 'Yes, text me about my request. Msg & data rates may apply. Reply STOP to opt out.', $body['consent_text'] );
 		$this->assertFalse( $body['marketing_consent'] );
+	}
+
+	/**
+	 * A contact form with the email list box mapped.
+	 */
+	private static function email_box_settings( array $overrides = array() ): array {
+		$settings                             = self::settings( $overrides );
+		$settings['ffgh_field_email_consent'] = 'news';
+		$settings['form_fields'][]            = array(
+			'custom_id'       => 'news',
+			'field_type'      => 'acceptance',
+			'field_label'     => '',
+			'acceptance_text' => 'Email me <strong>new arrivals</strong> and deals.',
+		);
+
+		return $settings;
+	}
+
+	public function test_a_ticked_email_box_sends_email_consent_with_its_wording_and_list(): void {
+		$body = $this->submit(
+			self::fields( array( 'news' => self::field( 'news', 'acceptance', '', 'on' ) ) ),
+			self::email_box_settings( array( 'ffgh_email_list' => 'inventory-alerts' ) )
+		);
+
+		$this->assertTrue( $body['email_consent'] );
+		$this->assertSame( 'Email me new arrivals and deals.', $body['email_consent_text'] );
+		$this->assertSame( 'inventory-alerts', $body['email_list'] );
+		$this->assertFalse( $body['sms_consent'], 'The email box never counts as SMS consent.' );
+		$this->assertFalse( $body['marketing_consent'], 'The email box never joins the text club.' );
+	}
+
+	public function test_an_unticked_email_box_sends_no_email_consent(): void {
+		$body = $this->submit(
+			self::fields( array( 'news' => self::field( 'news', 'acceptance', '', '' ) ) ),
+			self::email_box_settings( array( 'ffgh_email_list' => 'inventory-alerts' ) )
+		);
+
+		$this->assertFalse( $body['email_consent'] );
+		$this->assertArrayNotHasKey( 'email_consent_text', $body );
+		$this->assertArrayNotHasKey( 'email_list', $body );
 	}
 }

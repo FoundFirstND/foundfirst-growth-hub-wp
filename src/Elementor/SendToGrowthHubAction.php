@@ -14,6 +14,7 @@ use FoundFirst\GrowthHub\Options;
 use FoundFirst\GrowthHub\Leads\LeadPayload;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\Status;
+use FoundFirst\GrowthHub\Leads\VisitorIp;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -72,7 +73,7 @@ final class SendToGrowthHubAction extends Action_Base {
 			'ffgh_mapping_help',
 			array(
 				'type'            => Controls_Manager::RAW_HTML,
-				'raw'             => esc_html__( 'Enter the field ID (Advanced tab of each form field) for each item. Leave blank to skip. Email or phone is required. The text club (VIP) and age (21+) boxes are optional: map them only on forms that have those checkboxes.', 'foundfirst-growth-hub' ),
+				'raw'             => esc_html__( 'Enter the field ID (Advanced tab of each form field) for each item. Leave blank to skip. Email or phone is required. The text club (VIP), age (21+) and email list boxes are optional: map them only on forms that have those checkboxes.', 'foundfirst-growth-hub' ),
 				'content_classes' => 'elementor-descriptor',
 			)
 		);
@@ -86,6 +87,8 @@ final class SendToGrowthHubAction extends Action_Base {
 			// Blank by default: a form only sends VIP consent or age confirmation once someone maps the box.
 			'ffgh_field_marketing_consent' => array( __( 'Text club (VIP) consent field ID', 'foundfirst-growth-hub' ), '' ),
 			'ffgh_field_age_confirmation'  => array( __( 'Age confirmation (21+) field ID', 'foundfirst-growth-hub' ), '' ),
+			'ffgh_field_email_consent'     => array( __( 'Email list consent field ID', 'foundfirst-growth-hub' ), '' ),
+			'ffgh_email_list'              => array( __( 'Email list tag (optional, e.g. inventory-alerts)', 'foundfirst-growth-hub' ), '' ),
 		);
 
 		foreach ( $mapping as $control => [ $label, $default ] ) {
@@ -163,7 +166,7 @@ final class SendToGrowthHubAction extends Action_Base {
 		$definitions = $this->field_definitions( $record );
 
 		$map = array();
-		foreach ( array( 'name', 'email', 'phone', 'message', 'sms_consent', 'marketing_consent', 'age_confirmation' ) as $key ) {
+		foreach ( array( 'name', 'email', 'phone', 'message', 'sms_consent', 'marketing_consent', 'age_confirmation', 'email_consent' ) as $key ) {
 			$map[ $key ] = trim( (string) $record->get_form_settings( 'ffgh_field_' . $key ) );
 		}
 
@@ -193,6 +196,14 @@ final class SendToGrowthHubAction extends Action_Base {
 			$map['age_confirmation'],
 			true,
 			'Age confirmation (21+) was ticked but the field has no label text, so it was not sent. Add the wording to the field.'
+		);
+
+		$email_text = $this->ticked_wording(
+			$fields,
+			$definitions,
+			$map['email_consent'],
+			true,
+			'Email list consent was ticked but the field has no label text, so email consent was not sent. Add the wording to the field.'
 		);
 
 		$extra = array();
@@ -227,8 +238,11 @@ final class SendToGrowthHubAction extends Action_Base {
 				'marketing_consent_text' => $marketing_text,
 				'age_confirmed'          => '' !== $age_text,
 				'age_confirmation_text'  => $age_text,
+				'email_consent'          => '' !== $email_text,
+				'email_consent_text'     => $email_text,
+				'email_list'             => trim( (string) $record->get_form_settings( 'ffgh_email_list' ) ),
 				'submitted_at'           => wp_date( 'c' ),
-				'ip'                     => $this->visitor_ip(),
+				'ip'                     => VisitorIp::get(),
 			)
 		);
 	}
@@ -249,7 +263,7 @@ final class SendToGrowthHubAction extends Action_Base {
 
 		$field = $fields[ $id ];
 		if ( $require_box && ! in_array( $field['type'] ?? '', self::BOX_TYPES, true ) ) {
-			Status::record_error( time(), 0, sprintf( 'The field "%s" is mapped as a text club or age box but is not an Acceptance or Checkbox field, so it was sent as not ticked.', $id ) );
+			Status::record_error( time(), 0, sprintf( 'The field "%s" is mapped as a text club, age or email list box but is not an Acceptance or Checkbox field, so it was sent as not ticked.', $id ) );
 			return '';
 		}
 
@@ -324,22 +338,5 @@ final class SendToGrowthHubAction extends Action_Base {
 		// phpcs:enable
 
 		return $url;
-	}
-
-	/**
-	 * The visitor's IP. Uses REMOTE_ADDR only, because forwarded headers can be faked; sites
-	 * behind Cloudflare or a proxy can use the ffgh_visitor_ip filter.
-	 */
-	private function visitor_ip(): string {
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-
-		/**
-		 * Filters the visitor IP sent with leads.
-		 *
-		 * @param string $ip REMOTE_ADDR.
-		 */
-		$ip = (string) apply_filters( 'ffgh_visitor_ip', $ip );
-
-		return false !== filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
 	}
 }

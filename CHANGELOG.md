@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (2026-12-06)
+
+Email list collection.
+
+- **New `[growthhub_signup]` shortcode:** an email signup form (name, email, an unticked consent checkbox, a hidden honeypot) with optional `list`, `consent`, `button`, `name`, `thanks` and `class`. Signups go to Growth Hub's new `POST /api/v1/subscribers` through the lead queue, so a timeout or outage is retried like a lead. The list tag and wording are signed, so the wording Growth Hub stores is the one the page showed.
+- **Send to Growth Hub (Elementor):** new optional **Email list consent field ID** and **Email list tag**. A ticked box sends `email_consent: true` with its exact wording (only when the lead has an email), and Growth Hub adds the visitor to the email list. Every lead now sends `email_consent: false` when the box isn't ticked or mapped.
+- `API.md` updated with `/subscribers` and the new lead fields.
+
 ## 0.8.1 (2026-12-02)
 
 Fixes from testing product posts on Blake's Marine's site.
