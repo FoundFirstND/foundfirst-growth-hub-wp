@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.1 (unreleased)
+## 0.9.1 (2026-12-07)
 
 The `[growthhub_signup]` form now looks like the rest of the site.
 
