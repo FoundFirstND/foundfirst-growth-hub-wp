@@ -97,15 +97,16 @@
 }
 
 /*
- * Elementor's button when the kit has no button style set: the global accent color (the default of
- * Elementor's own Button widget), else primary. The kit's Buttons settings are more specific and win.
+ * Elementor's button when the kit has no button style set: the global primary color, else a dark
+ * neutral, with white text. Never the accent color: sites often make it a light cream, and white text
+ * on it can't be read. The kit's Buttons settings are more specific and win.
  */
 
 :where(.ffgh-signup--elementor) .elementor-button,
 :where(.ffgh-signup--elementor) .elementor-button:hover,
 :where(.ffgh-signup--elementor) .elementor-button:focus {
 	border-color: transparent;
-	background-color: var(--e-global-color-accent, var(--e-global-color-primary, #1f2937));
+	background-color: var(--e-global-color-primary, #1f2a24);
 	color: #fff;
 	font-family: var(--e-global-typography-accent-font-family);
 	font-weight: var(--e-global-typography-accent-font-weight, 500);

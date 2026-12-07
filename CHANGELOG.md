@@ -4,7 +4,7 @@
 
 The `[growthhub_signup]` form now looks like the rest of the site.
 
-- **With Elementor:** the button uses Elementor's button markup (`.elementor-button` inside `.elementor-button-wrapper`), so **Site Settings → Buttons** styles it. Labels and fields use the global text color, fonts and primary color for focus (`--e-global-color-*`, `--e-global-typography-*`). When the kit has no button style, the button falls back to the global accent color, then primary.
+- **With Elementor:** the button uses Elementor's button markup (`.elementor-button` inside `.elementor-button-wrapper`), so **Site Settings → Buttons** styles it. Labels and fields use the global text color, fonts and primary color for focus (`--e-global-color-*`, `--e-global-typography-*`). When the kit has no button style, the button is the global primary color (else a dark neutral) with white text. It never uses the accent color, which is often too light to read white text on.
 - **Without Elementor:** it inherits the theme's font and colors, with a neutral button (a block theme's contrast and base colors when it has them). Reset stylesheets such as Hello Elementor's pink buttons no longer show through.
 - **New options:**
   - `button_text`: the button's wording. The 0.9.0 `button` still works; `button_text` wins.
