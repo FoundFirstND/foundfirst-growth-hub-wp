@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.1 (unreleased)
+
+The `[growthhub_signup]` form now looks like the rest of the site.
+
+- **With Elementor:** the button uses Elementor's button markup (`.elementor-button` inside `.elementor-button-wrapper`), so **Site Settings → Buttons** styles it. Labels and fields use the global text color, fonts and primary color for focus (`--e-global-color-*`, `--e-global-typography-*`). When the kit has no button style, the button falls back to the global accent color, then primary.
+- **Without Elementor:** it inherits the theme's font and colors, with a neutral button (a block theme's contrast and base colors when it has them). Reset stylesheets such as Hello Elementor's pink buttons no longer show through.
+- **New options:**
+  - `button_text`: the button's wording. The 0.9.0 `button` still works; `button_text` wins.
+  - `button_class`: extra classes on the button.
+  - `layout="inline"`: name, email and the button in one row on screens 768px and wider, stacked on phones. The consent box sits underneath. The default is `stacked`.
+- **Accessibility:**
+  - every field keeps a visible label, and the focus outline is always visible;
+  - after a failed signup, the email field and consent box are marked invalid and linked to the error;
+  - the visitor comes back to the message itself (`#ffgh-signup-N-message`), so screen readers read it.
+
 ## 0.9.0 (2026-12-06)
 
 Email list collection.
