@@ -1,4 +1,18 @@
-/* FoundFirst Growth Hub email signup form. Inherits the theme's fonts, inputs and buttons. */
+/*
+ * FoundFirst Growth Hub email signup form ([growthhub_signup]).
+ *
+ * Without Elementor it inherits the theme's font and colors, with a few neutral styles so a reset
+ * stylesheet (e.g. Hello Elementor's pink buttons) never shows. With Elementor (.ffgh-signup--elementor)
+ * the button is Elementor's .elementor-button, so Site Settings → Buttons styles it, and fields use
+ * Elementor's global colors and fonts.
+ *
+ * Elementor's variables are used without a fallback where the property inherits (font-family, color):
+ * when the site hasn't set one, the property simply inherits from the page.
+ *
+ * Button rules use :where() to keep specificity low, so the Elementor kit's settings still win.
+ * To restyle with your own class, include the form: .ffgh-signup .my-button { ... }.
+ */
+
 .ffgh-signup {
 	display: grid;
 	gap: 0.75em;
@@ -10,15 +24,18 @@
 	margin: 0;
 }
 
+/* Labels and fields */
+
 .ffgh-signup__field label {
 	display: block;
 	margin-bottom: 0.25em;
 	font-weight: 600;
 }
 
-.ffgh-signup__field input {
+.ffgh-signup .ffgh-signup__field input {
 	box-sizing: border-box;
 	width: 100%;
+	font: inherit;
 }
 
 .ffgh-signup__consent label {
@@ -29,8 +46,86 @@
 }
 
 .ffgh-signup__consent input {
+	flex: none;
 	margin-top: 0.2em;
 }
+
+/*
+ * Button without Elementor: neutral, from a block theme's colors when it has them. The :hover and
+ * :focus copies outrank reset stylesheets that recolor every button on hover.
+ */
+
+:where(.ffgh-signup:not(.ffgh-signup--elementor)) .ffgh-signup__button,
+:where(.ffgh-signup:not(.ffgh-signup--elementor)) .ffgh-signup__button:hover,
+:where(.ffgh-signup:not(.ffgh-signup--elementor)) .ffgh-signup__button:focus {
+	padding: 0.65em 1.4em;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background-color: var(--wp--preset--color--contrast, #1f2937);
+	color: var(--wp--preset--color--base, #fff);
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.2;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+:where(.ffgh-signup:not(.ffgh-signup--elementor)) .ffgh-signup__button:hover {
+	opacity: 0.88;
+}
+
+/* Elementor: fields and labels from the global colors and fonts. The kit's Form Fields settings still win. */
+
+.ffgh-signup--elementor .ffgh-signup__field label,
+.ffgh-signup--elementor .ffgh-signup__consent label {
+	color: var(--e-global-color-text);
+	font-family: var(--e-global-typography-text-font-family);
+}
+
+.ffgh-signup--elementor .ffgh-signup__field input {
+	padding: 0.5em 0.75em;
+	border: 1px solid #69727d;
+	border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+	border-radius: 3px;
+	color: var(--e-global-color-text);
+	font-family: var(--e-global-typography-text-font-family);
+	font-size: var(--e-global-typography-text-font-size);
+}
+
+.ffgh-signup--elementor .ffgh-signup__field input:focus {
+	border-color: var(--e-global-color-primary, currentColor);
+}
+
+/*
+ * Elementor's button when the kit has no button style set: the global accent color (the default of
+ * Elementor's own Button widget), else primary. The kit's Buttons settings are more specific and win.
+ */
+
+:where(.ffgh-signup--elementor) .elementor-button,
+:where(.ffgh-signup--elementor) .elementor-button:hover,
+:where(.ffgh-signup--elementor) .elementor-button:focus {
+	border-color: transparent;
+	background-color: var(--e-global-color-accent, var(--e-global-color-primary, #1f2937));
+	color: #fff;
+	font-family: var(--e-global-typography-accent-font-family);
+	font-weight: var(--e-global-typography-accent-font-weight, 500);
+	cursor: pointer;
+}
+
+/* Focus: always visible, never removed. */
+
+.ffgh-signup input:focus-visible,
+.ffgh-signup .ffgh-signup__button:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.ffgh-signup--elementor input:focus-visible,
+.ffgh-signup--elementor .ffgh-signup__button:focus-visible {
+	outline-color: var(--e-global-color-primary, currentColor);
+}
+
+/* Messages. The message gets focus after a signup so screen readers read it; it isn't a control, so no outline. */
 
 .ffgh-signup__message {
 	padding: 0.75em 1em;
@@ -39,10 +134,50 @@
 	color: #1b5e20;
 }
 
+.ffgh-signup__message:focus {
+	outline: none;
+}
+
 .ffgh-signup__message--error {
 	background: #fdecea;
 	color: #8a1c13;
 }
+
+/* Inline: name, email and the button in one row on desktop (consent underneath); stacked on phones. */
+
+.ffgh-signup--inline {
+	max-width: 48rem;
+}
+
+@media (min-width: 768px) {
+
+	.ffgh-signup--inline {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+		align-items: end;
+	}
+
+	.ffgh-signup--inline.ffgh-signup--no-name {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	/* The button joins the fields' row; the message and consent take the full width. */
+	.ffgh-signup--inline .ffgh-signup__message {
+		grid-column: 1 / -1;
+		order: 0;
+	}
+
+	.ffgh-signup--inline .ffgh-signup__field,
+	.ffgh-signup--inline .ffgh-signup__actions {
+		order: 1;
+	}
+
+	.ffgh-signup--inline .ffgh-signup__consent {
+		grid-column: 1 / -1;
+		order: 2;
+	}
+}
+
+/* The honeypot: off screen, never shown to people. */
 
 .ffgh-signup__hp {
 	position: absolute !important;

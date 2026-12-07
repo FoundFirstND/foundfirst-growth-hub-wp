@@ -60,6 +60,13 @@ final class SignupFormTest extends TestCase {
 	}
 
 	/**
+	 * Pretend Elementor has loaded, as it does on a site running it.
+	 */
+	private static function load_elementor(): void {
+		do_action( 'elementor/loaded' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidHookName.UseUnderscores -- Elementor's own hook.
+	}
+
+	/**
 	 * A submission of a form rendered with list "inventory-alerts" and self::CONSENT.
 	 */
 	private static function post( array $overrides = array() ): array {
@@ -187,5 +194,117 @@ final class SignupFormTest extends TestCase {
 
 		$this->assertStringNotContainsString( 'You are on the list.', $first );
 		$this->assertStringContainsString( 'You are on the list.', $second );
+	}
+
+	public function test_without_elementor_it_is_a_plain_stacked_form_with_a_plain_button(): void {
+		$html = $this->form->shortcode( array() );
+
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--stacked"', $html );
+		$this->assertStringContainsString( '<div class="ffgh-signup__actions"><button type="submit" class="ffgh-signup__button">Sign up</button></div>', $html );
+		$this->assertStringNotContainsString( 'elementor', $html );
+	}
+
+	public function test_with_elementor_the_button_uses_elementors_button_markup(): void {
+		self::load_elementor();
+
+		$html = $this->form->shortcode( array( 'button_text' => 'Notify me' ) );
+
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--stacked ffgh-signup--elementor"', $html );
+		$this->assertStringContainsString(
+			'<div class="ffgh-signup__actions elementor-button-wrapper"><button type="submit" class="ffgh-signup__button elementor-button">'
+				. '<span class="elementor-button-content-wrapper"><span class="elementor-button-text">Notify me</span></span></button></div>',
+			$html
+		);
+	}
+
+	public function test_button_text_wins_over_the_old_button_option(): void {
+		$html = $this->form->shortcode(
+			array(
+				'button_text' => 'Join the list',
+				'button'      => 'Notify me',
+			)
+		);
+
+		$this->assertStringContainsString( '>Join the list</button>', $html );
+		$this->assertStringNotContainsString( 'Notify me', $html );
+	}
+
+	public function test_custom_classes_go_on_the_form_and_the_button(): void {
+		self::load_elementor();
+
+		$html = $this->form->shortcode(
+			array(
+				'class'        => 'footer-signup dark',
+				'button_class' => 'my-button',
+			)
+		);
+
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--stacked ffgh-signup--elementor footer-signup dark"', $html );
+		$this->assertStringContainsString( 'class="ffgh-signup__button elementor-button my-button"', $html );
+	}
+
+	public function test_custom_classes_are_sanitized_and_escaped(): void {
+		Functions\when( 'sanitize_html_class' )->alias( fn ( $name ) => preg_replace( '/[^A-Za-z0-9_-]/', '', $name ) );
+
+		$html = $this->form->shortcode(
+			array(
+				'class'        => '"><script>',
+				'button_class' => 'ok" onclick="x',
+			)
+		);
+
+		$this->assertStringNotContainsString( '<script>', $html );
+		$this->assertStringNotContainsString( 'onclick=', $html );
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--stacked script"', $html );
+		$this->assertStringContainsString( 'class="ffgh-signup__button ok onclickx"', $html );
+	}
+
+	public function test_the_inline_layout_and_a_form_without_the_name_field_are_marked(): void {
+		$inline  = $this->form->shortcode( array( 'layout' => 'Inline' ) );
+		$no_name = $this->form->shortcode(
+			array(
+				'layout' => 'inline',
+				'name'   => 'no',
+			)
+		);
+		$unknown = $this->form->shortcode( array( 'layout' => 'sideways' ) );
+
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--inline"', $inline );
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--inline ffgh-signup--no-name"', $no_name );
+		$this->assertStringNotContainsString( 'name="ffgh_name"', $no_name );
+		$this->assertStringContainsString( 'class="ffgh-signup ffgh-signup--stacked"', $unknown );
+	}
+
+	public function test_every_field_keeps_its_label(): void {
+		$html = $this->form->shortcode( array( 'layout' => 'inline' ) );
+
+		$this->assertStringContainsString( '<label for="ffgh-signup-1-name">Name</label><input id="ffgh-signup-1-name"', $html );
+		$this->assertStringContainsString( '<label for="ffgh-signup-1-email">Email</label><input id="ffgh-signup-1-email"', $html );
+		$this->assertMatchesRegularExpression( '#<label><input type="checkbox" name="ffgh_consent"[^>]*> <span>#', $html );
+	}
+
+	public function test_an_error_is_announced_and_tied_to_the_fields(): void {
+		$_GET = array(
+			SignupForm::RESULT_ARG => SignupForm::INVALID,
+			SignupForm::FORM_ARG   => '1',
+		);
+
+		$html = $this->form->shortcode( array() );
+
+		$this->assertStringContainsString( '<p id="ffgh-signup-1-message" class="ffgh-signup__message ffgh-signup__message--error" role="alert" tabindex="-1">', $html );
+		$this->assertStringContainsString( 'name="ffgh_email" autocomplete="email" maxlength="255" required aria-invalid="true" aria-describedby="ffgh-signup-1-message"', $html );
+		$this->assertStringContainsString( 'name="ffgh_consent" value="1" required aria-invalid="true" aria-describedby="ffgh-signup-1-message"', $html );
+	}
+
+	public function test_fields_are_not_marked_invalid_before_a_failed_signup(): void {
+		$_GET = array(
+			SignupForm::RESULT_ARG => SignupForm::THANKS,
+			SignupForm::FORM_ARG   => '1',
+		);
+
+		$html = $this->form->shortcode( array() );
+
+		$this->assertStringContainsString( 'role="status" tabindex="-1"', $html );
+		$this->assertStringNotContainsString( 'aria-invalid', $html );
 	}
 }
