@@ -404,7 +404,11 @@ curl -X POST https://app.foundfirst.us/api/v1/site-report \
     "plugin_updates": 3,
     "plugin_update_names": ["elementor", "wordpress-seo", "wordfence"],
     "core_update": "6.9.2",
-    "search_discouraged": false
+    "search_discouraged": false,
+    "forms": [
+      {"page_url": "https://brysguideservice.com/contact/", "location": "Contact", "form_id": "7d1c2b3", "form_name": "Contact", "sends_to_growth_hub": true, "spam_protection": ["honeypot"]},
+      {"page_url": null, "location": "Popup: Book a trip", "form_id": "a9e04f1", "form_name": "Booking", "sends_to_growth_hub": false, "spam_protection": []}
+    ]
   }'
 ```
 
@@ -420,6 +424,20 @@ curl -X POST https://app.foundfirst.us/api/v1/site-report \
 | `plugin_update_names` | array of strings (each max 100), at most 100 | no | Their slugs. Only sent when the site owner allows it in the plugin's settings |
 | `core_update` | string, max 20 | no | The WordPress version available, or null when WordPress is up to date |
 | `search_discouraged` | boolean | yes | Settings → Reading → "Discourage search engines" |
+| `forms` | array, at most 100 | no | The site's Elementor Pro forms (from 0.10.0). Send `[]` when Elementor Pro is active with no forms; leave it out when Elementor Pro isn't active. See below |
+
+Each item in `forms`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `page_url` | URL, max 2048, or null | yes | The published page the form is on. Null for a form in a template (popup, header, footer) |
+| `location` | string, max 150, or null | no | The page's title, or the template's type and title (`Popup: Book a trip`) |
+| `form_id` | string, max 50 | yes | The form widget's element ID (the `form_id` the form posts) |
+| `form_name` | string, max 100, or null | no | The form's name in Elementor |
+| `sends_to_growth_hub` | boolean | yes | "Send to Growth Hub" is in its Actions After Submit |
+| `spam_protection` | array of `honeypot`, `recaptcha`, `recaptcha_v3`, `hcaptcha`, `turnstile`, `akismet` | yes (may be empty) | The form's spam fields, and Akismet when its Akismet switch is on |
+
+Growth Hub's site crawl uses `forms` to flag forms that don't send to Growth Hub, and to know about spam protection that doesn't show in the page's HTML (Akismet).
 
 Versions must look like versions (`6.9.1`, `8.3.14-1ubuntu`, `0.7.0-beta.1`).
 

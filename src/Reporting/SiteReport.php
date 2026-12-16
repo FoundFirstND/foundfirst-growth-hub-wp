@@ -13,7 +13,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Builds the POST /site-report body from what WordPress already knows: versions, the theme,
- * the cached update checks (no remote calls of our own) and Settings → Reading.
+ * the cached update checks (no remote calls of our own), Settings → Reading, and the
+ * Elementor Pro forms (FormReport) when Elementor Pro is active.
  */
 final class SiteReport {
 
@@ -40,6 +41,17 @@ final class SiteReport {
 
 		if ( Options::report_plugin_names() ) {
 			$report['plugin_update_names'] = array_slice( array_map( fn ( string $slug ): string => self::limit( $slug, 100 ), $updates ), 0, 100 );
+		}
+
+		// The form list is extra: if reading it fails, the rest of the report still goes.
+		try {
+			$forms = FormReport::collect();
+		} catch ( \Throwable ) {
+			$forms = null;
+		}
+
+		if ( null !== $forms ) {
+			$report['forms'] = $forms;
 		}
 
 		return $report;
