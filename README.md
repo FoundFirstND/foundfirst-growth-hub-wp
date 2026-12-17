@@ -54,14 +54,20 @@ Give every form with **Send to Growth Hub** a **Honeypot** field (Elementor Pro,
 `[growthhub_signup]` shows a small email list form: name (optional), email and an **unticked** consent checkbox. Signups go to Growth Hub (`POST /api/v1/subscribers`) through the same never-lose-it queue as leads, and the visitor comes back to the page with a thank-you. Works for every plan, Audit only and Product posts included.
 
 ```
-[growthhub_signup list="inventory-alerts" button="Notify me" consent="Email me when new boats arrive. Unsubscribe anytime." name="no" thanks="You're on the list!" class="extra-class"]
+[growthhub_signup list="inventory-alerts" button_text="Notify me" consent="Email me when new boats arrive. Unsubscribe anytime." name="no" thanks="You're on the list!" layout="inline" class="extra-class" button_class="extra-class"]
 ```
 
 - `list`: a tag for this form's signups (lowercase letters, numbers and dashes, up to 50; anything else is left out).
 - `consent`: the checkbox wording, sent word for word as the consent proof. Default: "Yes, email me news and deals from {site name}. I can unsubscribe anytime."
-- `button` (default "Sign up"), `name` (`no` hides the name field), `thanks` (default "Thanks for signing up!"), `class`.
+- `button_text` (default "Sign up"; the older `button` still works), `name` (`no` hides the name field), `thanks` (default "Thanks for signing up!").
+- `layout`: `stacked` (default) or `inline` (name, email and the button in one row on screens 768px and wider, stacked on phones; the consent box underneath).
+- `class` (on the form) and `button_class` (on the button): extra classes for your own CSS.
 - **Spam:** a hidden honeypot field; a bot that fills it in sees the thank-you and nothing is sent. The list tag and wording are signed (`wp_hash`), so a changed form is never sent either. There's no nonce on purpose: these pages are often cached longer than a nonce lives, and a stale one would lose real signups.
-- **Styling:** classes `.ffgh-signup`, `.ffgh-signup__field`, `.ffgh-signup__consent`, `.ffgh-signup__button`, `.ffgh-signup__message` (`--error`). It inherits the theme's inputs and buttons.
+- **Styling:**
+  - **With Elementor**, the button is an Elementor button (`.elementor-button` in `.elementor-button-wrapper`), so **Site Settings → Buttons** styles it. Labels and fields use the global text color and font, and the primary color for focus.
+  - **Without Elementor**, it inherits the theme's font and colors, with a neutral button.
+  - **Classes:** `.ffgh-signup` (with `--stacked` or `--inline`, `--no-name`, `--elementor`), `.ffgh-signup__field`, `.ffgh-signup__consent`, `.ffgh-signup__actions`, `.ffgh-signup__button`, `.ffgh-signup__message` (`--error`).
+  - **Your own CSS:** include the form in the selector so it wins over the plugin's, e.g. `.ffgh-signup .my-button { ... }`.
 
 ### How leads are never lost
 

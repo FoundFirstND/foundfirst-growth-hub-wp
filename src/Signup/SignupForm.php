@@ -27,12 +27,16 @@ defined( 'ABSPATH' ) || exit;
  * - Growth Hub rate-limits each site and, with Mailchimp, asks new people to confirm by email.
  *
  * Markup (override with these classes):
- *   form.ffgh-signup
+ *   form.ffgh-signup[.ffgh-signup--stacked|--inline][.ffgh-signup--no-name][.ffgh-signup--elementor]
  *     p.ffgh-signup__message[.ffgh-signup__message--error]
  *     p.ffgh-signup__field > label + input
  *     p.ffgh-signup__consent > label > input[type=checkbox] + span
  *     div.ffgh-signup__hp (hidden honeypot)
- *     button.ffgh-signup__button
+ *     div.ffgh-signup__actions > button.ffgh-signup__button
+ *
+ * With Elementor loaded, the actions div is also .elementor-button-wrapper and the button is
+ * Elementor's (.elementor-button > .elementor-button-content-wrapper > .elementor-button-text),
+ * so the site's global button style (Site Settings → Buttons) applies to it.
  */
 final class SignupForm {
 
@@ -49,6 +53,10 @@ final class SignupForm {
 
 	public const THANKS  = 'thanks';
 	public const INVALID = 'invalid';
+
+	/** The layout option's values; anything else is stacked. */
+	public const STACKED = 'stacked';
+	public const INLINE  = 'inline';
 
 	/**
 	 * Forms rendered on this page so far, so each gets its own id and only the one that was
@@ -82,8 +90,10 @@ final class SignupForm {
 	}
 
 	/**
-	 * [growthhub_signup list="inventory-alerts" button="Sign up" consent="..." name="yes|no"
-	 * thanks="..." class="extra-class"]
+	 * [growthhub_signup list="inventory-alerts" button_text="Sign up" consent="..." name="yes|no"
+	 * thanks="..." class="extra-class" button_class="extra-class" layout="stacked|inline"]
+	 *
+	 * `button` is the 0.9.0 name for `button_text` and still works; `button_text` wins.
 	 *
 	 * Outputs nothing if anything goes wrong.
 	 *
@@ -93,12 +103,15 @@ final class SignupForm {
 		try {
 			$atts = shortcode_atts(
 				array(
-					'list'    => '',
-					'button'  => __( 'Sign up', 'foundfirst-growth-hub' ),
-					'consent' => '',
-					'name'    => 'yes',
-					'thanks'  => __( 'Thanks for signing up!', 'foundfirst-growth-hub' ),
-					'class'   => '',
+					'list'         => '',
+					'button_text'  => '',
+					'button'       => '',
+					'consent'      => '',
+					'name'         => 'yes',
+					'thanks'       => __( 'Thanks for signing up!', 'foundfirst-growth-hub' ),
+					'class'        => '',
+					'button_class' => '',
+					'layout'       => self::STACKED,
 				),
 				is_array( $atts ) ? $atts : array(),
 				self::SHORTCODE
@@ -132,15 +145,28 @@ final class SignupForm {
 			: '';
 		// phpcs:enable
 
-		$classes = trim( 'ffgh-signup ' . implode( ' ', array_map( 'sanitize_html_class', preg_split( '/\s+/', (string) $atts['class'] ) ) ) );
+		$show_name = 'no' !== strtolower( trim( (string) $atts['name'] ) );
+		$elementor = self::elementor_active();
+		$layout    = self::INLINE === strtolower( trim( (string) $atts['layout'] ) ) ? self::INLINE : self::STACKED;
+		$invalid   = self::INVALID === $result;
+		$message   = $id . '-message';
+
+		$classes = self::classes(
+			array( 'ffgh-signup', 'ffgh-signup--' . $layout, $show_name ? '' : 'ffgh-signup--no-name', $elementor ? 'ffgh-signup--elementor' : '' ),
+			(string) $atts['class']
+		);
 
 		$html = '<form id="' . esc_attr( $id ) . '" class="' . esc_attr( $classes ) . '" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 
+		// The visitor comes back to this message (the redirect's #fragment), and it's focusable so
+		// screen readers read it; role="alert" announces an error.
 		if ( self::THANKS === $result ) {
-			$html .= '<p class="ffgh-signup__message" role="status">' . esc_html( (string) $atts['thanks'] ) . '</p>';
-		} elseif ( self::INVALID === $result ) {
-			$html .= '<p class="ffgh-signup__message ffgh-signup__message--error" role="alert">' . esc_html__( 'Please enter a valid email address and tick the box to sign up.', 'foundfirst-growth-hub' ) . '</p>';
+			$html .= '<p id="' . esc_attr( $message ) . '" class="ffgh-signup__message" role="status" tabindex="-1">' . esc_html( (string) $atts['thanks'] ) . '</p>';
+		} elseif ( $invalid ) {
+			$html .= '<p id="' . esc_attr( $message ) . '" class="ffgh-signup__message ffgh-signup__message--error" role="alert" tabindex="-1">' . esc_html__( 'Please enter a valid email address and tick the box to sign up.', 'foundfirst-growth-hub' ) . '</p>';
 		}
+
+		$describe = $invalid ? ' aria-invalid="true" aria-describedby="' . esc_attr( $message ) . '"' : '';
 
 		$html .= '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '">';
 		$html .= '<input type="hidden" name="ffgh_list" value="' . esc_attr( $list ) . '">';
@@ -149,22 +175,74 @@ final class SignupForm {
 		$html .= '<input type="hidden" name="ffgh_return" value="' . esc_url( $return ) . '">';
 		$html .= '<input type="hidden" name="' . esc_attr( self::FORM_ARG ) . '" value="' . esc_attr( (string) $form ) . '">';
 
-		if ( 'no' !== strtolower( trim( (string) $atts['name'] ) ) ) {
-			$html .= '<p class="ffgh-signup__field"><label for="' . esc_attr( $id ) . '-name">' . esc_html__( 'Name', 'foundfirst-growth-hub' ) . '</label>'
+		if ( $show_name ) {
+			$html .= '<p class="ffgh-signup__field ffgh-signup__field--name"><label for="' . esc_attr( $id ) . '-name">' . esc_html__( 'Name', 'foundfirst-growth-hub' ) . '</label>'
 				. '<input id="' . esc_attr( $id ) . '-name" type="text" name="ffgh_name" autocomplete="name" maxlength="255"></p>';
 		}
 
-		$html .= '<p class="ffgh-signup__field"><label for="' . esc_attr( $id ) . '-email">' . esc_html__( 'Email', 'foundfirst-growth-hub' ) . '</label>'
-			. '<input id="' . esc_attr( $id ) . '-email" type="email" name="ffgh_email" autocomplete="email" maxlength="255" required></p>';
+		$html .= '<p class="ffgh-signup__field ffgh-signup__field--email"><label for="' . esc_attr( $id ) . '-email">' . esc_html__( 'Email', 'foundfirst-growth-hub' ) . '</label>'
+			. '<input id="' . esc_attr( $id ) . '-email" type="email" name="ffgh_email" autocomplete="email" maxlength="255" required' . $describe . '></p>';
 
-		$html .= '<p class="ffgh-signup__consent"><label><input type="checkbox" name="ffgh_consent" value="1" required> <span>' . esc_html( $consent ) . '</span></label></p>';
+		$html .= '<p class="ffgh-signup__consent"><label><input type="checkbox" name="ffgh_consent" value="1" required' . $describe . '> <span>' . esc_html( $consent ) . '</span></label></p>';
 
 		$html .= '<div class="ffgh-signup__hp" aria-hidden="true"><label for="' . esc_attr( $id ) . '-website">' . esc_html__( 'Leave this empty', 'foundfirst-growth-hub' ) . '</label>'
 			. '<input id="' . esc_attr( $id ) . '-website" type="text" name="' . esc_attr( self::HONEYPOT ) . '" tabindex="-1" autocomplete="off"></div>';
 
-		$html .= '<button type="submit" class="ffgh-signup__button">' . esc_html( (string) $atts['button'] ) . '</button>';
+		$html .= self::button( self::button_text( $atts ), (string) $atts['button_class'], $elementor );
 
 		return $html . '</form>';
+	}
+
+	/**
+	 * The submit button, in Elementor's markup when Elementor is loaded.
+	 *
+	 * @param string $text      Button text.
+	 * @param string $extra     Extra classes from the shortcode.
+	 * @param bool   $elementor Whether Elementor is loaded.
+	 */
+	private static function button( string $text, string $extra, bool $elementor ): string {
+		if ( ! $elementor ) {
+			return '<div class="ffgh-signup__actions"><button type="submit" class="' . esc_attr( self::classes( array( 'ffgh-signup__button' ), $extra ) ) . '">' . esc_html( $text ) . '</button></div>';
+		}
+
+		return '<div class="ffgh-signup__actions elementor-button-wrapper">'
+			. '<button type="submit" class="' . esc_attr( self::classes( array( 'ffgh-signup__button', 'elementor-button' ), $extra ) ) . '">'
+			. '<span class="elementor-button-content-wrapper"><span class="elementor-button-text">' . esc_html( $text ) . '</span></span>'
+			. '</button></div>';
+	}
+
+	/**
+	 * The button text: button_text, else the 0.9.0 `button`, else "Sign up".
+	 *
+	 * @param array<string, string> $atts Shortcode attributes.
+	 */
+	private static function button_text( array $atts ): string {
+		foreach ( array( 'button_text', 'button' ) as $key ) {
+			if ( '' !== trim( (string) $atts[ $key ] ) ) {
+				return (string) $atts[ $key ];
+			}
+		}
+
+		return __( 'Sign up', 'foundfirst-growth-hub' );
+	}
+
+	/**
+	 * Whether Elementor is loaded on this site, so its button classes and global styles apply.
+	 */
+	private static function elementor_active(): bool {
+		return did_action( 'elementor/loaded' ) > 0;
+	}
+
+	/**
+	 * The plugin's own classes plus the shortcode's extra ones, each sanitized.
+	 *
+	 * @param string[] $own   Classes the plugin adds ('' is skipped).
+	 * @param string   $extra Space-separated classes from the shortcode.
+	 */
+	private static function classes( array $own, string $extra ): string {
+		$extra = array_map( 'sanitize_html_class', preg_split( '/\s+/', $extra ) );
+
+		return implode( ' ', array_unique( array_filter( array_merge( $own, $extra ), fn ( $name ) => '' !== $name ) ) );
 	}
 
 	/**
@@ -182,7 +260,7 @@ final class SignupForm {
 				self::FORM_ARG   => $result['form'],
 			),
 			$result['return']
-		) . '#ffgh-signup-' . $result['form'];
+		) . '#ffgh-signup-' . $result['form'] . '-message';
 
 		wp_safe_redirect( $url, 303 );
 		exit;

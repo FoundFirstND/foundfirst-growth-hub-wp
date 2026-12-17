@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.10.0 (2026-12-16)
+
+The daily site report lists the site's Elementor forms, and the `[growthhub_signup]` form now looks like the rest of the site. (This release includes the unreleased 0.9.1.)
+
+### Form report
+
+- **New `forms` in the daily site report** (only when Elementor Pro is active): every Elementor Pro form on published pages, posts and templates (popups, headers, footers, global widgets), with its page address (or the template's type and name), form ID, name, whether **Send to Growth Hub** is one of its actions, and its spam protection (honeypot, reCAPTCHA, reCAPTCHA v3, hCaptcha, Turnstile, or Akismet when the form's Akismet switch is on).
+- Growth Hub's site audit uses it to flag forms whose leads never reach the inbox, and to see spam protection that isn't in the page's HTML.
+- Read once a day from WP-Cron, never in a visitor's page view: at most 200 pages and 100 forms. If reading the forms fails, the rest of the report is still sent.
+- `API.md` updated with `forms`.
+
+### Signup form styling
+
+- **With Elementor:** the button uses Elementor's button markup (`.elementor-button` inside `.elementor-button-wrapper`), so **Site Settings → Buttons** styles it. Labels and fields use the global text color, fonts and primary color for focus (`--e-global-color-*`, `--e-global-typography-*`). When the kit has no button style, the button is the global primary color (else a dark neutral) with white text. It never uses the accent color, which is often too light to read white text on.
+- **Without Elementor:** it inherits the theme's font and colors, with a neutral button (a block theme's contrast and base colors when it has them). Reset stylesheets such as Hello Elementor's pink buttons no longer show through.
+- **New options:**
+  - `button_text`: the button's wording. The 0.9.0 `button` still works; `button_text` wins.
+  - `button_class`: extra classes on the button.
+  - `layout="inline"`: name, email and the button in one row on screens 768px and wider, stacked on phones. The consent box sits underneath. The default is `stacked`.
+- **Accessibility:**
+  - every field keeps a visible label, and the focus outline is always visible;
+  - after a failed signup, the email field and consent box are marked invalid and linked to the error;
+  - the visitor comes back to the message itself (`#ffgh-signup-N-message`), so screen readers read it.
+
 ## 0.9.0 (2026-12-06)
 
 Email list collection.
