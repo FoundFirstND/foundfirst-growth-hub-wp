@@ -15,18 +15,20 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Options {
 
-	public const BASE_URL     = 'ffgh_api_base_url';
-	public const SITE_KEY     = 'ffgh_site_key';
-	public const LAST_SUCCESS = 'ffgh_last_success_at';
-	public const LAST_ERROR   = 'ffgh_last_error';
-	public const LAST_ALERT   = 'ffgh_last_alert_at';
-	public const DB_VERSION   = 'ffgh_db_version';
-	public const QUEUE_LOCK   = 'ffgh_queue_lock';
-	public const PROMO_IMAGE  = 'ffgh_show_promo_image';
-	public const ANALYTICS    = 'ffgh_analytics_events';
-	public const REVIEWS_LAST = 'ffgh_reviews_last_'; // + minimum rating: the last good reviews feed, for outages.
-	public const REPORT_NAMES = 'ffgh_report_plugin_names';
-	public const LAST_REPORT  = 'ffgh_last_site_report';
+	public const BASE_URL       = 'ffgh_api_base_url';
+	public const SITE_KEY       = 'ffgh_site_key';
+	public const LAST_SUCCESS   = 'ffgh_last_success_at';
+	public const LAST_ERROR     = 'ffgh_last_error';
+	public const LAST_ALERT     = 'ffgh_last_alert_at';
+	public const DB_VERSION     = 'ffgh_db_version';
+	public const QUEUE_LOCK     = 'ffgh_queue_lock';
+	public const PROMO_IMAGE    = 'ffgh_show_promo_image';
+	public const ANALYTICS      = 'ffgh_analytics_events';
+	public const REVIEWS_LAST   = 'ffgh_reviews_last_'; // + minimum rating: the last good reviews feed, for outages.
+	public const REPORT_NAMES   = 'ffgh_report_plugin_names';
+	public const LAST_REPORT    = 'ffgh_last_site_report';
+	public const FORM_TESTS     = 'ffgh_form_tests';
+	public const LAST_FORM_TEST = 'ffgh_last_form_test';
 	// Autoloaded (like DB_VERSION): maybe_upgrade() reads it on every request to notice an update.
 	public const REPORTED_VERSION = 'ffgh_reported_version';
 
@@ -69,6 +71,14 @@ final class Options {
 	 */
 	public static function report_plugin_names(): bool {
 		return '1' === (string) get_option( self::REPORT_NAMES, '0' );
+	}
+
+	/**
+	 * Whether Growth Hub may test the site's forms through the plugin (FormTest\FormTestEndpoint).
+	 * On unless turned off in the settings, so sites updating from 0.10.x get it too.
+	 */
+	public static function form_tests_enabled(): bool {
+		return '0' !== (string) get_option( self::FORM_TESTS, '1' );
 	}
 
 	/**

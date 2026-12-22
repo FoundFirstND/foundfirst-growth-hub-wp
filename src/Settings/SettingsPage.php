@@ -8,6 +8,7 @@
 namespace FoundFirst\GrowthHub\Settings;
 
 use FoundFirst\GrowthHub\Api\Client;
+use FoundFirst\GrowthHub\FormTest\FormTestEndpoint;
 use FoundFirst\GrowthHub\Leads\QueueStore;
 use FoundFirst\GrowthHub\Leads\Status;
 use FoundFirst\GrowthHub\Leads\WpdbQueue;
@@ -93,6 +94,7 @@ final class SettingsPage {
 		Options::set( Options::PROMO_IMAGE, empty( $_POST['ffgh_show_promo_image'] ) ? '0' : '1' );
 		Options::set( Options::ANALYTICS, empty( $_POST['ffgh_analytics_events'] ) ? '0' : '1' );
 		Options::set( Options::REPORT_NAMES, empty( $_POST['ffgh_report_plugin_names'] ) ? '0' : '1' );
+		Options::set( Options::FORM_TESTS, empty( $_POST['ffgh_form_tests'] ) ? '0' : '1' );
 
 		$key    = isset( $_POST['ffgh_site_key'] ) ? trim( sanitize_text_field( wp_unslash( (string) $_POST['ffgh_site_key'] ) ) ) : '';
 		$remove = ! empty( $_POST['ffgh_remove_key'] );
@@ -214,6 +216,7 @@ final class SettingsPage {
 		$success_at    = Status::last_success();
 		$error         = Status::last_error();
 		$report        = SiteReporter::last();
+		$form_test     = FormTestEndpoint::last();
 		$products      = ProductSettings::mapping();
 		$products_last = ProductSettings::last();
 		try {
@@ -286,6 +289,13 @@ final class SettingsPage {
 							<p class="description"><?php esc_html_e( 'Once a day the plugin tells FoundFirst the plugin, WordPress and PHP versions, the theme, how many updates are waiting, and whether search engines are discouraged (Settings → Reading), for the monthly site review. Nothing on the site is changed.', 'foundfirst-growth-hub' ); ?></p>
 						</td>
 					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Form tests', 'foundfirst-growth-hub' ); ?></th>
+						<td>
+							<label><input type="checkbox" name="ffgh_form_tests" value="1" <?php checked( Options::form_tests_enabled() ); ?>> <?php esc_html_e( 'Allow Growth Hub form tests', 'foundfirst-growth-hub' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Lets FoundFirst test a form that has a CAPTCHA (or that your security plugin protects) a few times a year. The plugin runs the form\'s email, notification and Send to Growth Hub actions with a marked test entry; the email arrives with a [TEST] subject. Marketing list actions (Mailchimp and others) never run, and no consent box is ever ticked.', 'foundfirst-growth-hub' ); ?></p>
+						</td>
+					</tr>
 				</table>
 
 				<?php $this->render_products( $products, $products_last ); ?>
@@ -341,6 +351,18 @@ final class SettingsPage {
 								esc_html_e( 'Not sent yet (it goes once a day)', 'foundfirst-growth-hub' );
 							} else {
 								echo esc_html( self::format_time( (int) $report['time'] ) . ': ' . $report['message'] );
+							}
+							?>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Last form test', 'foundfirst-growth-hub' ); ?></th>
+						<td>
+							<?php
+							if ( null === $form_test ) {
+								esc_html_e( 'None yet', 'foundfirst-growth-hub' );
+							} else {
+								echo esc_html( self::format_time( (int) $form_test['time'] ) . ': ' . $form_test['message'] . ( '' !== $form_test['ref'] ? ' (ref ' . $form_test['ref'] . ')' : '' ) );
 							}
 							?>
 						</td>
