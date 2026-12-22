@@ -405,6 +405,7 @@ curl -X POST https://app.foundfirst.us/api/v1/site-report \
     "plugin_update_names": ["elementor", "wordpress-seo", "wordfence"],
     "core_update": "6.9.2",
     "search_discouraged": false,
+    "form_test_url": "https://brysguideservice.com/wp-json/ffgh/v1/form-test",
     "forms": [
       {"page_url": "https://brysguideservice.com/contact/", "location": "Contact", "form_id": "7d1c2b3", "form_name": "Contact", "sends_to_growth_hub": true, "spam_protection": ["honeypot"]},
       {"page_url": null, "location": "Popup: Book a trip", "form_id": "a9e04f1", "form_name": "Booking", "sends_to_growth_hub": false, "spam_protection": []}
@@ -424,6 +425,7 @@ curl -X POST https://app.foundfirst.us/api/v1/site-report \
 | `plugin_update_names` | array of strings (each max 100), at most 100 | no | Their slugs. Only sent when the site owner allows it in the plugin's settings |
 | `core_update` | string, max 20 | no | The WordPress version available, or null when WordPress is up to date |
 | `search_discouraged` | boolean | yes | Settings → Reading → "Discourage search engines" |
+| `form_test_url` | URL, max 2048 | no | From 0.11.0: the plugin's form test address, `rest_url( 'ffgh/v1/form-test' )`. Sent only while **Allow Growth Hub form tests** is on (the default). See [Plugin-verified form tests](#plugin-verified-form-tests) |
 | `forms` | array, at most 100 | no | The site's Elementor Pro forms (from 0.10.0). Send `[]` when Elementor Pro is active with no forms; leave it out when Elementor Pro isn't active. See below |
 
 Each item in `forms`:
@@ -449,6 +451,144 @@ Versions must look like versions (`6.9.1`, `8.3.14-1ubuntu`, `0.7.0-beta.1`).
 - **429**: rate limit. This counts toward the same 30 a minute as the other endpoints. One report a day never gets near it.
 
 Reports are kept for 90 days.
+
+## Plugin-verified form tests
+
+From plugin 0.11.0. Growth Hub's Site QA form test normally sends a marked entry through the site's form the way a browser would. A form with a CAPTCHA, or behind a security plugin that blocks the test, can't be tested that way. Then Growth Hub asks the plugin to run the form's actions itself, on the server, without the CAPTCHA.
+
+Growth Hub only stores a hash of each site key, so it can't sign its request with the key. Instead it sends the plugin a one-time **token**, and the plugin **claims** it from Growth Hub with its site key. Only the claim's answer says which form to run and with what values. A forged or replayed token can't be claimed, so nothing runs.
+
+```
+Growth Hub                                   Plugin (client site)
+    |  POST {form_test_url}  {"token": ...}  ->  |
+    |                                            |  checks switch, token, limits
+    |  <-  POST /api/v1/form-tests/claim         |
+    |      (Bearer site key) {"token": ...}      |
+    |  200 {ref, form_id, values, ...}  ->       |
+    |                                            |  runs the form's allowed actions
+    |  <-  200 {"ran": [...], ...}               |
+    |  <-  POST /api/v1/leads (Send to Growth Hub, as usual: marks the test passed)
+```
+
+### Step 1: Growth Hub → plugin, `POST {form_test_url}`
+
+Growth Hub calls the `form_test_url` from the site's latest report. That's the plugin's REST route `POST /wp-json/ffgh/v1/form-test` (or `/?rest_route=/ffgh/v1/form-test` with plain permalinks; `rest_url()` gives the right one).
+
+```http
+POST /wp-json/ffgh/v1/form-test
+Content-Type: application/json
+Accept: application/json
+
+{"token": "<40 letters and digits>"}
+```
+
+- The body has the token only: no form, no ref, nothing secret. The route is public (`permission_callback` returns true), because Growth Hub has no WordPress login. The claim is the check.
+- Growth Hub waits up to 45 seconds and **never retries**: a second run would send the client a second test email.
+- Before claiming, the plugin refuses:
+  - when **Allow Growth Hub form tests** is off: the route isn't registered, so WordPress answers **404**;
+  - a token that isn't 40 letters and digits: **400** `{"error": "bad_token"}`;
+  - a token it has already seen in the last hour: **409** `{"error": "seen"}`;
+  - more than 3 requests in an hour: **429** `{"error": "rate_limited"}`;
+  - no site key in its settings: **503** `{"error": "not_connected"}`.
+- If the claim fails (any answer but 200): **403** `{"error": "claim_failed"}`. Nothing has run.
+
+After running the form, the plugin answers **200**:
+
+```json
+{
+  "ran": ["email", "save-to-database", "growthhub"],
+  "skipped": ["mailchimp", "redirect"],
+  "errors": [],
+  "elementor_pro": "3.33.1",
+  "plugin_version": "0.11.0"
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `ran` | Elementor action names that ran, in the order they ran |
+| `skipped` | Actions in the form's Actions After Submit that weren't run (see the list below) |
+| `errors` | `{"action": "email", "message": "Your submission failed because of a server error."}` for each action that failed. An error from an action is a real problem with the form (the mail server refused, the webhook answered non-200) |
+| `runner_error` | Only when the plugin couldn't run the form at all: `form_not_found`, `elementor_pro_missing`, or `exception` (with `message`). That's a plugin problem, not the client's |
+| `elementor_pro`, `plugin_version` | For the record |
+
+Growth Hub treats this answer as information only. The test passes only when the marked lead arrives through `POST /leads`, as for a browser test.
+
+### Step 2: plugin → Growth Hub, `POST /form-tests/claim`
+
+```bash
+curl -X POST https://app.foundfirst.us/api/v1/form-tests/claim \
+  -H "Authorization: Bearer ghk_..." \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"token": "<the token from step 1>"}'
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `token` | string, 40 letters and digits | yes | Exactly as received |
+
+Growth Hub answers **200** only when the token belongs to a waiting plugin test of **this key's business**, hasn't expired (10 minutes after it was sent) and hasn't been claimed. A claim works once.
+
+```json
+{
+  "data": {
+    "ref": "K7Q2M9XB4T",
+    "form_id": "7d1c2b3",
+    "page_url": "https://brysguideservice.com/contact/",
+    "values": {
+      "name": "FoundFirst form check (ref K7Q2M9XB4T)",
+      "email": "formcheck@foundfirst.us",
+      "phone": "701-555-0100",
+      "message": "Automated form check – please ignore (ref K7Q2M9XB4T)"
+    },
+    "subject_prefix": "[TEST] FoundFirst form check: ",
+    "notice": "This is an automatic test of your website form by FoundFirst (ref K7Q2M9XB4T). No customer sent it; nothing to do."
+  }
+}
+```
+
+- **404** `{"message": "Not found."}`: an unknown, expired, already claimed or other business's token. All four get the same answer (don't retry).
+- **401**: bad or revoked key (don't retry).
+- **422**: `token` missing or malformed (don't retry).
+- **429**: rate limit (shared 30 a minute).
+
+The plugin waits up to 10 seconds for the claim and never retries it.
+
+### What the plugin runs
+
+The plugin finds the form by `form_id` (preferring the one on `page_url`, or the global widget or template it uses) and runs it the way Elementor Pro's own form handler would, **except** these steps:
+
+- **Validation doesn't run.** That's where Elementor's reCAPTCHA (v2 and v3), honeypot, Akismet and the required-field check live (`elementor_pro/forms/validation`), and where CAPTCHA add-ons usually hook in.
+- **Field processing doesn't run** (`elementor_pro/forms/process`; in Elementor Pro only file uploads use it, and the test uploads no files).
+- The `elementor_pro/forms/record/actions_before` filter and the `elementor_pro/forms/new_record` action don't fire, and Elementor's activity log and CF7DB components don't run. Other plugins' integrations hooked there don't run.
+
+The entry:
+
+- **Mapped fields** (from the form's Send to Growth Hub mapping) get `values`: name, email and message, and phone only when the phone field is required.
+- **Other fields**, by type:
+  - text fields: empty, or `values.name` when required;
+  - email: `values.email`;
+  - textarea: empty, or `values.message` when required;
+  - select or radio: the first option when required;
+  - number: its minimum or 1;
+  - date: 30 days from now;
+  - time: 10:00.
+- **Acceptance and checkbox fields are never ticked**, even when required. So no SMS, VIP, age or email-list consent is ever sent.
+
+Actions, in Elementor's own order, for those in the form's Actions After Submit:
+
+| Action | Runs? |
+| --- | --- |
+| `email`, `email2` | Yes. While they run, every email WordPress sends gets `subject_prefix` before its subject and `notice` above its body |
+| `webhook`, `slack`, `discord` | Yes |
+| `save-to-database` (Collect Submissions) | Yes |
+| `growthhub` (Send to Growth Hub) | Yes. It sends the marked lead through `POST /leads`, which marks the test passed |
+| `mailchimp`, `activecampaign`, `getresponse`, `convertkit`, `mailerlite`, `drip`, `mailpoet`, `mailpoet3` | No (it would add a fake contact to a marketing list) |
+| `redirect`, `popup` | No (browser only) |
+| Anything else | No (unknown side effects) |
+
+Each action that runs is followed by `elementor_pro/forms/actions/after_run`, as in Elementor, so Collect Submissions records which actions succeeded.
 
 ## POST /products
 
