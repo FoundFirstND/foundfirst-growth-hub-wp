@@ -570,7 +570,7 @@ The entry:
   - text fields: empty, or `values.name` when required;
   - email: `values.email`;
   - textarea: empty, or `values.message` when required;
-  - select or radio: the first option when required;
+  - select or radio: the first option with a value (a placeholder like `Choose one|` is skipped) when required;
   - number: its minimum or 1;
   - date: 30 days from now;
   - time: 10:00.

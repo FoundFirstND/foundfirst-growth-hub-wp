@@ -12,6 +12,8 @@ use FoundFirst\GrowthHub\Api\Client;
 use FoundFirst\GrowthHub\Elementor\PromoWidget;
 use FoundFirst\GrowthHub\Elementor\ReviewsWidget;
 use FoundFirst\GrowthHub\Elementor\SendToGrowthHubAction;
+use FoundFirst\GrowthHub\FormTest\FormTestEndpoint;
+use FoundFirst\GrowthHub\FormTest\FormTestRunner;
 use FoundFirst\GrowthHub\Leads\FailureNotifier;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\RetryPolicy;
@@ -89,6 +91,9 @@ final class Plugin {
 		// These hooks only fire when Elementor Pro / Elementor are active.
 		add_action( 'elementor_pro/forms/actions/register', array( self::class, 'register_form_action' ) );
 		add_action( 'elementor/widgets/register', array( self::class, 'register_widget' ) );
+
+		// Growth Hub's form test (only while "Allow Growth Hub form tests" is on).
+		add_action( 'rest_api_init', array( self::class, 'register_form_test' ) );
 
 		( new Tracking() )->register();
 
@@ -223,6 +228,17 @@ final class Plugin {
 	 */
 	public static function register_form_action( $registrar ): void {
 		$registrar->register( new SendToGrowthHubAction( self::lead_sender() ) );
+	}
+
+	/**
+	 * Register the form test REST route. Never throws: this runs on every REST request.
+	 */
+	public static function register_form_test(): void {
+		try {
+			( new FormTestEndpoint( new Client(), fn ( array $claim ): array => ( new FormTestRunner() )->run( $claim ) ) )->register();
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
 	}
 
 	/**

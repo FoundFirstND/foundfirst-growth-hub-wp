@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0 (unreleased)
+
+Growth Hub can now test a form that has a CAPTCHA (or that a security plugin protects) through the plugin.
+
+### Form tests
+
+- **New setting, Allow Growth Hub form tests** (Settings → Growth Hub), on by default. While it's on, the daily site report sends `form_test_url`, and the plugin answers `POST /wp-json/ffgh/v1/form-test`. While it's off, the route doesn't exist (404).
+- **How a test runs:**
+  - Growth Hub sends only a one-time token.
+  - The plugin claims it from Growth Hub with its site key (10-second timeout, never retried). Only the claim's answer says which form to run and with what values, so a forged or replayed request runs nothing.
+  - Before claiming, it refuses a malformed token (400), a token already seen this hour (409), more than 3 requests an hour (429), and a site with no key (503). A failed claim answers 403.
+- **What runs:**
+  - The form's actions run the way Elementor Pro's handler runs them, without validation. That's where reCAPTCHA, the honeypot and Akismet live.
+  - Only these actions run: Email, Email 2, Webhook, Slack, Discord, Collect Submissions and Send to Growth Hub. Marketing lists (Mailchimp and others), Redirect, Popup and unknown add-ons are skipped.
+  - Every email sent during the test gets a `[TEST] FoundFirst form check:` subject and a notice line from Growth Hub.
+  - Consent and checkbox fields are never ticked.
+- **The answer:** the plugin tells Growth Hub what ran, what was skipped and any action errors (for example a webhook that failed). The test passes only when the marked lead reaches Growth Hub through Send to Growth Hub.
+- **Settings:** the page shows the last form test.
+- `API.md` documents the endpoint, the claim and `form_test_url`.
+- Checked live against Elementor Pro 3.33.1 (Elementor 4.4.4), on a form with reCAPTCHA and a honeypot.
+
 ## 0.10.0 (2026-12-16)
 
 The daily site report lists the site's Elementor forms, and the `[growthhub_signup]` form now looks like the rest of the site. (This release includes the unreleased 0.9.1.)

@@ -184,6 +184,24 @@ Once a day (WP-Cron) the plugin sends Growth Hub a short report for FoundFirst's
 - **Status:** the settings page shows **Last site report** (when, and "Sent" or what went wrong).
 - No site key, no report.
 
+### Form tests
+
+Growth Hub's Site QA tests each client's contact form a few times a year by sending a marked entry through it. A form with a CAPTCHA (or behind a security plugin) can't be tested from outside, so Growth Hub asks the plugin to run it instead (from 0.11.0).
+
+- **Settings → Growth Hub → Allow Growth Hub form tests**: on by default. While it's off, `POST /wp-json/ffgh/v1/form-test` doesn't exist, and the daily report leaves out `form_test_url`.
+- **Claim before running:**
+  - Growth Hub sends a one-time token and nothing else.
+  - The plugin claims it from Growth Hub with the site key. Only the claim's answer says which form to run.
+  - At most 3 requests an hour, and a token is never used twice.
+- **What runs:**
+  - The form's Email, Email 2, Webhook, Slack, Discord, Collect Submissions and Send to Growth Hub actions run, with no CAPTCHA, honeypot or Akismet check.
+  - Mailchimp and other list actions, Redirect, Popup and unknown add-ons never run.
+  - Consent boxes are never ticked.
+- **Marked emails:** the subject starts with `[TEST] FoundFirst form check:`, and the body starts with a line saying it's an automatic test.
+- **Settings:** the page shows the last form test.
+
+See `API.md`, "Plugin-verified form tests".
+
 ### Product posts
 
 For sites with a product catalog (Blake's Marine: the **Units** post type with ACF fields). **Settings → Growth Hub → Product posts**:

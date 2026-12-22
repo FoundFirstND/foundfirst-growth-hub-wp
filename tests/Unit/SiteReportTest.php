@@ -39,6 +39,7 @@ final class SiteReportTest extends TestCase {
 
 		Functions\when( 'wp_get_theme' )->justReturn( $theme );
 		Functions\when( 'get_bloginfo' )->alias( fn ( $what ) => 'version' === $what ? '6.9.1' : '' );
+		Functions\when( 'rest_url' )->alias( fn ( $path ) => 'https://example.test/wp-json/' . $path );
 		Functions\when( 'get_site_transient' )->alias( fn ( $name ) => $this->site_transients[ $name ] ?? false );
 		Functions\when( 'wp_schedule_event' )->alias(
 			function ( $timestamp, $recurrence, $hook ) {
@@ -88,9 +89,16 @@ final class SiteReportTest extends TestCase {
 				'plugin_updates'     => 0,
 				'core_update'        => null,
 				'search_discouraged' => false,
+				'form_test_url'      => 'https://example.test/wp-json/ffgh/v1/form-test',
 			),
 			$report
 		);
+	}
+
+	public function test_the_form_test_address_is_left_out_while_form_tests_are_off(): void {
+		$this->options[ Options::FORM_TESTS ] = '0';
+
+		$this->assertArrayNotHasKey( 'form_test_url', SiteReport::collect() );
 	}
 
 	public function test_counts_updates_from_the_cached_checks_and_names_them_only_when_allowed(): void {

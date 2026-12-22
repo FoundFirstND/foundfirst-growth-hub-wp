@@ -7,6 +7,7 @@
 
 namespace FoundFirst\GrowthHub\Reporting;
 
+use FoundFirst\GrowthHub\FormTest\FormTestEndpoint;
 use FoundFirst\GrowthHub\Options;
 
 defined( 'ABSPATH' ) || exit;
@@ -38,6 +39,12 @@ final class SiteReport {
 			'core_update'        => self::core_update(),
 			'search_discouraged' => '0' === (string) get_option( 'blog_public', '1' ),
 		);
+
+		// Only while form tests are on: Growth Hub tests through the plugin only when it's here.
+		$form_test_url = FormTestEndpoint::url();
+		if ( null !== $form_test_url && strlen( $form_test_url ) <= 2048 ) {
+			$report['form_test_url'] = $form_test_url;
+		}
 
 		if ( Options::report_plugin_names() ) {
 			$report['plugin_update_names'] = array_slice( array_map( fn ( string $slug ): string => self::limit( $slug, 100 ), $updates ), 0, 100 );
