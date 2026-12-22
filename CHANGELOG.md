@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (unreleased)
+## 0.11.0 (2026-12-21)
 
 Growth Hub can now test a form that has a CAPTCHA (or that a security plugin protects) through the plugin.
 
