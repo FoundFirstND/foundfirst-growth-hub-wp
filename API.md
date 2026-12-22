@@ -105,6 +105,14 @@ Unknown fields are ignored.
 - If `email_consent` is `true`, the visitor joins the business's **email list** (any plan): an email consent record is stored (source "website form lead", page, the `email_consent_text` wording, time, IP), tagged `website-form` and the `email_list` tag. Someone who unsubscribed or whose address was cleaned stays off the list (the consent is still recorded).
 - If the business has **Text form leads back** turned on, the lead consented and gave a valid phone, texting is approved and they haven't opted out (STOP), they get the business's thank-you text right away.
 
+**Site QA form tests.** Growth Hub sometimes sends a marked test entry through the site's form ("FoundFirst form check", `formcheck@foundfirst.us`, and "(ref XXXXXXXXXX)" in the name and message). When the ref code in `name`, `message` or `fields` matches one of this business's form tests, none of the above happens: no lead, contact, alert, text, email list or consent. The test is marked as passed, and the answer is `200`:
+
+```json
+{ "data": { "id": null, "contact_id": null, "duplicate": false, "form_check": true } }
+```
+
+A retry of the same entry gets the same answer. An entry with the marker email but no matching code is an ordinary lead.
+
 ### Responses
 
 New lead:
@@ -343,8 +351,8 @@ Cache-Control: max-age=3600, public
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `rating` | number or null | Google's overall average for the business (one decimal, e.g. `4.8`), over **all** its reviews, not just the ones returned. Null until the first sync after this feature went live. |
-| `review_count` | integer or null | Google's total number of reviews for the business. Null in the same case. |
+| `rating` | number or null | Google's overall average for the business (one decimal, e.g. `4.8`), over **all** its reviews, not just the ones returned. Null until the first sync after this feature went live, or when **Show overall Google rating on website** is off for the business (see below). |
+| `review_count` | integer or null | Google's total number of reviews for the business. Null in the same cases. |
 | `review_url` | string or null | Google's "write a review" page for the business. Null if the business has no Google review link set. |
 | `profile_url` | string or null | The business on Google Maps. Null if the business's Google place isn't known. |
 | `reviews` | array | Newest first (by when the review was written). Can be empty, e.g. no reviews with text at the minimum rating. |
@@ -355,6 +363,10 @@ Cache-Control: max-age=3600, public
 | `reviews[].text` | string | The review text, never empty (reviews without text are left out). Google's "(Translated by Google)" part is removed. Plain text: escape it when you print it. |
 | `reviews[].date` | string | When the review was written, `YYYY-MM-DD` in the business's timezone. **Work out "2 weeks ago" from this on the WordPress side**, so a cached response never shows a stale age. |
 | `reviews[].relative_date` | string | "2 weeks ago" as of when Growth Hub built the response. Can be up to an hour old (see Caching). Prefer `date`. |
+
+### Hiding the overall rating
+
+FoundFirst can turn off **Show overall Google rating on website** for a business (it's on by default). Then `rating` and `review_count` are both `null`, and everything else (`review_url`, `profile_url` and `reviews`) is exactly as it would be with the setting on. The plugin already hides the star average and count when they're null, so no plugin change is needed. The plugin's heading ("Recent 5-star reviews from Google") and the "See all reviews on Google" link (`profile_url`) always show; this setting can't hide them.
 
 Only what's public on Google is ever returned. No reviewer email, phone, Google review ID, owner reply or anything internal to Growth Hub.
 
@@ -383,7 +395,8 @@ Hide the reviews section when `data` is null. Don't show an error.
 
 ### Caching
 
-Growth Hub caches the response for an hour per business and parameters, and sends `Cache-Control: max-age=3600, public`. A review sync or a settings change gives a fresh response on the next request. On the WordPress side, cache it for an hour too (e.g. a transient) rather than calling on every page view; it shares the 30 requests a minute with `/leads` and `/promo`.
+Growth Hub caches the response for an hour per business and parameters, and sends `Cache-Control: max-age=3600, public`. A review sync or a settings change (including **Show overall Google rating on website**) gives a fresh response on the next request. On the WordPress side, cache it for an hour too (e.g. a transient) rather than calling on every page view; it shares the 30 requests a minute with `/leads` and `/promo`.
+
 
 ## POST /site-report
 
