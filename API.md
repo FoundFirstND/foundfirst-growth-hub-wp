@@ -29,6 +29,7 @@ HTTP/1.1 401 Unauthorized
 ## Rate limits
 
 - **30 requests a minute per key.** Every response has `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
+- **The Google Profile Check has its own limits** (see that section), so a burst of checks never uses up the 30 that leads depend on.
 - **20 wrong keys a minute per IP address.** After that, every request from that IP (even with a good key) gets 429 for up to a minute. Client sites often share a server IP, so the plugin must **not retry a 401**.
 
 Over the limit:
@@ -89,6 +90,7 @@ curl -X POST https://app.foundfirst.us/api/v1/leads \
 | `email_list` | string | Optional list tag for the email list, e.g. `inventory-alerts`: lowercase letters, numbers and dashes, max 50. |
 | `submitted_at` | string | Optional ISO 8601 date with its offset. Defaults to when Growth Hub received it. |
 | `ip` | string | Optional visitor IP address (IPv4 or IPv6). Stored on the consent record. |
+| `listing_check` | string | Optional. The `uuid` from a Google Profile Check, sent only by that check's report form. See "Google Profile Check" below. |
 
 Unknown fields are ignored.
 
@@ -104,6 +106,7 @@ Unknown fields are ignored.
 - **Age-gated (21+) businesses** (ForksOnTap, FargoOnTap) also need `age_confirmed: true` with `age_confirmation_text`; the wording is stored on the consent record. Without it the VIP join is refused (and logged), but the lead is still accepted, with no marketing consent. Both fields are kept on the submission.
 - If `email_consent` is `true`, the visitor joins the business's **email list** (any plan): an email consent record is stored (source "website form lead", page, the `email_consent_text` wording, time, IP), tagged `website-form` and the `email_list` tag. Someone who unsubscribed or whose address was cleaned stays off the list (the consent is still recorded).
 - If the business has **Text form leads back** turned on, the lead consented and gave a valid phone, texting is approved and they haven't opted out (STOP), they get the business's thank-you text right away.
+- **With `listing_check`:** the lead's source is **Google listing check** instead of Website form, and `form_name` defaults to "Google listing check". When the `uuid` is one of this business's checks, Growth Hub adds what the visitor typed, the score, the top fixes and a link to the Google listing to the message (from its own records: the website can't send a score), and ties the check to the lead. An unknown `uuid`, or one from another business, still saves the lead, without the score. Everything else (consent, alerts, the text-back) is as above: no ticked box, no text.
 
 **Site QA form tests.** Growth Hub sometimes sends a marked test entry through the site's form ("FoundFirst form check", `formcheck@foundfirst.us`, and "(ref XXXXXXXXXX)" in the name and message). When the ref code in `name`, `message` or `fields` matches one of this business's form tests, none of the above happens: no lead, contact, alert, text, email list or consent. The test is marked as passed, and the answer is `200`:
 
@@ -602,6 +605,131 @@ Actions, in Elementor's own order, for those in the form's Actions After Submit:
 | Anything else | No (unknown side effects) |
 
 Each action that runs is followed by `elementor_pro/forms/actions/after_run`, as in Elementor, so Collect Submissions records which actions succeeded.
+
+## Google Profile Check
+
+A visitor types a business name and city and gets a score for that Google listing. The plugin calls these from its own WordPress REST routes, never from the browser. **Off for every business** until FoundFirst turns it on (Edit → Website plugin → Google Profile Check).
+
+Growth Hub calls Google while the plugin waits, up to three calls of 3 seconds each, so allow **15 seconds** before giving up. Google's terms don't allow keeping its data: show the answer, then drop it. Don't cache, log or store any of it in WordPress (send it to the browser with `Cache-Control: no-store`).
+
+### Limits
+
+| Limit | Applies to | Over it |
+| --- | --- | --- |
+| 20 a minute per site key | new checks, and "Not your business?" separately | 429 `too_many_checks` |
+| 5 an hour and 10 a day per visitor (`ip`) | new checks | 429 `too_many_checks` |
+| 2 "Not your business?" lists per check, and only a listing from the latest list can be picked | `/match` | 429 `too_many_tries` |
+| FoundFirst's monthly and daily Google budget | everything | 503 `busy` |
+
+### POST /listing-checks
+
+```bash
+curl -X POST https://app.foundfirst.us/api/v1/listing-checks \
+  -H "Authorization: Bearer ghk_..." \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Doe Plumbing",
+    "city": "Grand Forks, ND",
+    "turnstile_token": "XXXX.DUMMY.TOKEN.XXXX",
+    "ip": "203.0.113.9",
+    "page_url": "https://foundfirst.us/google-check/"
+  }'
+```
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `name` | string | **Required**, max 120. The business name as typed. |
+| `city` | string | **Required**, max 120. City and state as typed. |
+| `turnstile_token` | string | **Required**, max 2048. The Cloudflare Turnstile token from the visitor's browser. Checked with Cloudflare **before** Google is called. |
+| `ip` | string | **Required.** The visitor's IP address (IPv4 or IPv6), for Turnstile and the per-visitor limit. Stored only scrambled. |
+| `page_url` | string | Optional URL of the page, max 2048. |
+
+**Found** (`200`):
+
+```json
+{
+  "data": {
+    "uuid": "9d1c7e7a-3f1e-4c8a-9a51-0b1f3e8c2d11",
+    "status": "found",
+    "business": {
+      "name": "Doe Plumbing LLC",
+      "address": "123 Demers Ave, Grand Forks, ND 58201, USA",
+      "maps_url": "https://maps.google.com/?cid=123",
+      "credits": []
+    },
+    "score": 72,
+    "label": "Solid, with a few leaks",
+    "checks": {
+      "rating": "4.6 stars",
+      "reviews": "18",
+      "photos": "6",
+      "hours": "Set",
+      "website": "Linked",
+      "category": "Plumber"
+    },
+    "comparison": {
+      "query": "plumber in Grand Forks, ND",
+      "position": 8,
+      "competitors": [
+        {"name": "Alpha Plumbing", "rating": 4.9, "reviews": 212, "photos": "10 or more", "maps_url": "https://maps.google.com/?cid=1", "credits": []}
+      ],
+      "you": {"rating": 4.6, "reviews": 18, "photos": "6"}
+    },
+    "contact": {
+      "text_number": "+17015990187",
+      "email": "info@foundfirst.us",
+      "text_body": "Hi, I ran the Google Profile Check for Doe Plumbing and scored 72/100. Can you help?",
+      "email_subject": "Google Profile Check: Doe Plumbing (72/100)"
+    }
+  }
+}
+```
+
+- `checks` are ready to show. `photos` is a number up to 9, or "10 or more" (Google never returns more than 10). `rating` is "No rating yet" when there are no reviews. `hours` is "Set" or "Not set". `website` is "Linked", "Social page only" or "Not linked". `category` is Google's category, or "Not specific".
+- `comparison` is `null` when the category is too general to compare by or the search failed; then say "We couldn't tell your category" and show no position. `position` is `null` when they weren't in the first 20 results. Competitors are in Google's order, without the visitor's own listing; `rating` may be `null`.
+- **Credit Google** wherever these values show ("Google Maps", or its logo), plus any `credits`.
+- `contact` fills the two buttons. `text_number` and `email` may be `null` when the business hasn't set them; the shortcode's own options win anyway. `text_body` and `email_subject` use the name as the visitor typed it.
+
+**Closed** (`200`): Google shows the business as closed. No score.
+
+```json
+{"data": {"uuid": "…", "status": "closed", "closed": "permanently", "business": {…}, "score": null, "contact": {…}}}
+```
+
+`closed` is `permanently` or `temporarily`.
+
+**Not found** (`200`): `{"data": {"uuid": "…", "status": "not_found", "contact": {…}}}`. The `contact` texts leave out the score.
+
+**Errors:**
+
+| Status | Body | Show the visitor |
+| --- | --- | --- |
+| 403 | `{"error": "not_enabled", "contact": {…}}` | The Busy message |
+| 422 | `{"error": "bot_check_failed"}` | "We couldn't confirm you're a person. Reload the page and try again." |
+| 422 | `{"message": "…", "errors": {…}}` | Validation, as elsewhere |
+| 429 | `{"error": "too_many_checks"}` | "That's a lot of checks. Try again in an hour." |
+| 503 | `{"error": "busy", "contact": {…}}` | The Busy message: over the budget, Google or Cloudflare not answering, or not set up |
+
+### POST /listing-checks/{uuid}/match
+
+"Not your business?" Without `place_id`, it lists up to 5 other listings for the same name and city. With a `place_id` from that list, it scores that listing instead and answers like `POST /listing-checks` (same `uuid`).
+
+```json
+{"place_id": "ChIJ…"}
+```
+
+List (`200`):
+
+```json
+{"data": {"uuid": "…", "matches": [{"place_id": "ChIJ…", "name": "Doe Plumbing & Heating", "address": "…"}], "credits": []}}
+```
+
+An empty `matches` means nothing else came up. Errors as above, plus `404 {"error": "not_found"}` for an unknown `uuid` (or another business's), `422 {"error": "not_offered"}` for a `place_id` that wasn't in the latest list, and `429 {"error": "too_many_tries"}`.
+
+### The report form
+
+Send it through `POST /leads` (and the plugin's retry queue) with `listing_check` set to the check's `uuid`, the visitor's name and email (phone optional), and the SMS box as for any form. See `POST /leads`.
 
 ## POST /products
 

@@ -1,0 +1,49 @@
+// Tests for assets/listing-check.js's link and text helpers. Zero dependencies: node --test tests/js/
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const SOURCE = readFileSync( new URL( '../../assets/listing-check.js', import.meta.url ), 'utf8' );
+
+function load() {
+	const window = {};
+	const document = { readyState: 'complete', querySelectorAll: () => [] };
+	window.window = window;
+	vm.runInNewContext( SOURCE, { window, document } );
+	return window.ffghListingCheck;
+}
+
+const helpers = load();
+
+test( 'ordinals for the search position', () => {
+	assert.deepEqual( [ 1, 2, 3, 4, 8, 11, 12, 13, 21, 22, 103 ].map( helpers.ordinal ), [ '1st', '2nd', '3rd', '4th', '8th', '11th', '12th', '13th', '21st', '22nd', '103rd' ] );
+} );
+
+test( 'the number under the Text me button', () => {
+	assert.equal( helpers.formatPhone( '+17015990187' ), '701-599-0187' );
+} );
+
+test( 'the text link carries the number and the filled-in message, encoded', () => {
+	assert.equal(
+		helpers.smsHref( '+17015990187', 'Hi, I ran the check for A&B Plumbing and scored 72/100.' ),
+		'sms:+17015990187?&body=Hi%2C%20I%20ran%20the%20check%20for%20A%26B%20Plumbing%20and%20scored%2072%2F100.'
+	);
+} );
+
+test( 'a link is only ever a phone number or an email address', () => {
+	assert.equal( helpers.smsHref( 'javascript:alert(1)', 'x' ), '' );
+	assert.equal( helpers.mailtoHref( 'javascript:alert(1)//@x.com', 'x' ), '' );
+	assert.equal( helpers.mailtoHref( 'a@b.co?cc=evil@x.com', 'x' ), '' );
+	assert.equal( helpers.mailtoHref( 'info@foundfirst.us', 'Google Profile Check: A (72/100)' ), 'mailto:info@foundfirst.us?subject=Google%20Profile%20Check%3A%20A%20(72%2F100)' );
+} );
+
+test( 'the shortcode\'s number and email win over Growth Hub\'s', () => {
+	const root = { getAttribute: ( name ) => ( { 'data-text-number': '+17015550100', 'data-email': '' } )[ name ] };
+	const contact = helpers.contactFor( root, { text_number: '+17015990187', email: 'info@foundfirst.us', text_body: 'Hi', email_subject: 'Subject' } );
+
+	assert.equal( contact.text_number, '+17015550100' );
+	assert.equal( contact.email, 'info@foundfirst.us' );
+	assert.equal( contact.text_body, 'Hi' );
+} );

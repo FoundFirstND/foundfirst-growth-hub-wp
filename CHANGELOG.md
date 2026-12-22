@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.0 (unreleased)
+
+The Free Google Profile Check: a visitor scores their Google listing and asks for the full report, which lands in Growth Hub as a lead.
+
+### Google Profile Check
+
+- **New shortcode `[growthhub_listing_check]` and Elementor widget "Growth Hub Listing Check"** (works with free Elementor). Options: `heading`, `button`, `consent` (the report form's SMS wording), `text_number`, `email` and `class`. Fonts and buttons follow the site, like the email signup form.
+- **New setting: Turnstile site key** (Settings → Growth Hub → Google Profile Check). Until it and the site key are saved, visitors see nothing and admins see a note.
+- **What visitors see:** the business, its score, its checks (rating, reviews, photos, hours, website, category), its position and the top 3 nearby, "Not your business?", and Text me / Email me buttons. Then the report form: name, email, phone (optional) and an unticked SMS box. Plain messages for not found, closed, too many checks, a failed bot check and "taking a break".
+- **New routes:** `POST /wp-json/ffgh/v1/listing-check`, `/listing-check/match` and `/listing-check/report`. They call Growth Hub with the site key (15-second timeout) and answer with `Cache-Control: no-store`. Anything unexpected (Growth Hub down, a bad key, the check turned off) is the "taking a break" message, never an error.
+- **Nothing kept in WordPress:** Google's data passes straight through. No transients, options or logs.
+- **The report form** goes through the lead queue with `listing_check` and the form name "Google listing check". Its SMS wording is signed; a changed wording or a filled honeypot gets the thank-you and nothing is sent.
+- **Loads only where used:** its CSS, JS and Cloudflare Turnstile load only on pages that show it.
+- **Analytics:** `listing_check_run`, `listing_check_contact` (text or email) and `generate_lead` with the form name "Google listing check". No personal data.
+- **Accessible:** labels, keyboard use, and results announced to screen readers. Without JavaScript, the Text me / Email me buttons show (when set on the shortcode or widget).
+- `API.md` synced with Growth Hub (the Google Profile Check section, `listing_check` on `/leads`).
+
 ## 0.11.0 (2026-12-21)
 
 Growth Hub can now test a form that has a CAPTCHA (or that a security plugin protects) through the plugin.

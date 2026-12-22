@@ -20,6 +20,7 @@ namespace Elementor {
 
 	class Controls_Manager {
 		const TEXT     = 'text';
+		const TEXTAREA = 'textarea';
 		const SWITCHER = 'switcher';
 		const RAW_HTML = 'raw_html';
 		const SELECT   = 'select';

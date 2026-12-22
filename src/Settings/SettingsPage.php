@@ -36,6 +36,9 @@ final class SettingsPage {
 	private const NOTICE    = 'ffgh_notice_';
 	private const KEY_REGEX = '/^ghk_[A-Za-z0-9]{8,200}$/';
 
+	/** A Cloudflare Turnstile site key, e.g. 0x4AAAAAAA... (test keys start with 1x, 2x or 3x). */
+	private const TURNSTILE_REGEX = '/^[0-9]x[A-Za-z0-9_-]{8,100}$/';
+
 	/**
 	 * Register admin hooks.
 	 */
@@ -111,6 +114,7 @@ final class SettingsPage {
 			$this->notice( 'success', __( 'Settings saved.', 'foundfirst-growth-hub' ) );
 		}
 
+		$this->save_turnstile_key();
 		$this->save_products();
 
 		FormSpamCheck::flush();
@@ -199,6 +203,23 @@ final class SettingsPage {
 		);
 
 		$this->back();
+	}
+
+	/**
+	 * Save the Google Profile Check's Turnstile site key ('' removes it). A key that doesn't look
+	 * like one is not saved, with a note.
+	 */
+	private function save_turnstile_key(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- checked in handle_save().
+		$key = isset( $_POST['ffgh_turnstile_site_key'] ) ? trim( sanitize_text_field( wp_unslash( (string) $_POST['ffgh_turnstile_site_key'] ) ) ) : '';
+
+		if ( '' === $key ) {
+			delete_option( Options::TURNSTILE_KEY );
+		} elseif ( 1 === preg_match( self::TURNSTILE_REGEX, $key ) ) {
+			Options::set( Options::TURNSTILE_KEY, $key );
+		} else {
+			$this->notice( 'error', __( 'That doesn\'t look like a Cloudflare Turnstile site key (they start with 0x). The other settings were saved.', 'foundfirst-growth-hub' ) );
+		}
 	}
 
 	/**
@@ -294,6 +315,13 @@ final class SettingsPage {
 						<td>
 							<label><input type="checkbox" name="ffgh_form_tests" value="1" <?php checked( Options::form_tests_enabled() ); ?>> <?php esc_html_e( 'Allow Growth Hub form tests', 'foundfirst-growth-hub' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Lets FoundFirst test a form that has a CAPTCHA (or that your security plugin protects) a few times a year. The plugin runs the form\'s email, notification and Send to Growth Hub actions with a marked test entry; the email arrives with a [TEST] subject. Marketing list actions (Mailchimp and others) never run, and no consent box is ever ticked.', 'foundfirst-growth-hub' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="ffgh_turnstile_site_key"><?php esc_html_e( 'Google Profile Check', 'foundfirst-growth-hub' ); ?></label></th>
+						<td>
+							<input type="text" class="regular-text code" id="ffgh_turnstile_site_key" name="ffgh_turnstile_site_key" value="<?php echo esc_attr( Options::turnstile_site_key() ); ?>" autocomplete="off" placeholder="0x4AAAAAAA...">
+							<p class="description"><?php esc_html_e( 'The Cloudflare Turnstile site key (the public one, not the secret) for the [growthhub_listing_check] shortcode and the Growth Hub Listing Check widget. Until it\'s saved, visitors don\'t see the check. FoundFirst turns the check on for the business in Growth Hub.', 'foundfirst-growth-hub' ); ?></p>
 						</td>
 					</tr>
 				</table>

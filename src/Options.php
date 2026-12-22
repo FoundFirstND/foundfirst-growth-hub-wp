@@ -29,6 +29,7 @@ final class Options {
 	public const LAST_REPORT    = 'ffgh_last_site_report';
 	public const FORM_TESTS     = 'ffgh_form_tests';
 	public const LAST_FORM_TEST = 'ffgh_last_form_test';
+	public const TURNSTILE_KEY  = 'ffgh_turnstile_site_key'; // Public by design (it's in the page); not a secret.
 	// Autoloaded (like DB_VERSION): maybe_upgrade() reads it on every request to notice an update.
 	public const REPORTED_VERSION = 'ffgh_reported_version';
 
@@ -79,6 +80,14 @@ final class Options {
 	 */
 	public static function form_tests_enabled(): bool {
 		return '0' !== (string) get_option( self::FORM_TESTS, '1' );
+	}
+
+	/**
+	 * The Cloudflare Turnstile site key for the Google Profile Check, or '' when none is saved.
+	 * It's public: Cloudflare has it shown in the page. (The secret key lives only in Growth Hub.)
+	 */
+	public static function turnstile_site_key(): string {
+		return (string) get_option( self::TURNSTILE_KEY, '' );
 	}
 
 	/**

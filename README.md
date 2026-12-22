@@ -5,6 +5,7 @@ Connects a client's WordPress site to [FoundFirst Growth Hub](https://app.foundf
 - **Leads**: an Elementor Pro form action, **Send to Growth Hub**, delivers form submissions to the business's Growth Hub inbox. If Growth Hub can't be reached, the lead is queued and retried, so no lead is lost.
 - **Promo banner**: `[growthhub_promo]` and an Elementor widget show the business's current promo, and nothing when there isn't one.
 - **Google reviews**: `[growthhub_reviews]` and an Elementor widget show the business's recent Google reviews with its overall rating, and nothing when it doesn't show reviews.
+- **Free Google Profile Check**: `[growthhub_listing_check]` and an Elementor widget let a visitor score their Google listing, then send a report form that lands in Growth Hub as a lead (off until FoundFirst turns it on for the business).
 - **Google Analytics events**: `click_to_call` for phone-link clicks and `generate_lead` for successful Growth Hub form submissions, so Growth Hub Reports can show call clicks and website form leads. No personal data is sent.
 - **Updates**: the plugin updates itself from this repo's GitHub releases through the normal WordPress update screen.
 
@@ -147,6 +148,19 @@ Shows the business's newest Google reviews from Growth Hub (`GET /reviews` in [A
     .ffgh-review__name, .ffgh-review__date, .ffgh-stars, .ffgh-review__text, .ffgh-review__more
 ```
 
+### Google Profile Check
+
+A visitor types a business name and city, sees how that Google listing scores, and can ask for the full report by email (from 0.12.0). Growth Hub does the Google lookup and sends the report; the plugin only carries the messages.
+
+- **Use:** the **Growth Hub Listing Check** Elementor widget (works with free Elementor), or `[growthhub_listing_check heading="..." button="..." consent="..." text_number="+17015990187" email="info@example.com" class="..."]`. All options are optional. `text_number` and `email` win over the business's settings in Growth Hub; `consent` is the SMS box wording on the report form (default: "Text me about my Google Profile Check. By checking this box, you agree to receive text messages from {site name} ...").
+- **Needs:** the site key, and a **Cloudflare Turnstile site key** in Settings → Growth Hub → Google Profile Check (the public key; the secret lives only in Growth Hub). Until both are saved, visitors see nothing and admins see a note. FoundFirst also turns the check on for the business in Growth Hub; while it's off, visitors see the "taking a break" message with the Text me / Email me buttons.
+- **How it talks:** the browser → `POST /wp-json/ffgh/v1/listing-check` (and `/match` for "Not your business?", `/report` for the report form) → Growth Hub. The site key never reaches the browser. Answers go back with `Cache-Control: no-store`.
+- **Nothing kept in WordPress:** Google's terms don't allow storing its data, so the score and listing details pass straight through: no transients, options or logs.
+- **The report form** goes through the lead queue (with `listing_check` set to the check), so an outage delays the lead but never loses it. Its SMS wording is signed like the email signup form's; a changed wording or a filled honeypot is thanked and nothing is sent.
+- **Loads only where used:** `assets/listing-check.css`, `assets/listing-check.js` and Cloudflare's Turnstile script load only on pages showing the check. Turnstile is usually invisible.
+- **Without JavaScript** visitors see the Text me / Email me buttons (when the shortcode or widget sets the number or email).
+- **Visitor IP:** Growth Hub limits checks per visitor using `REMOTE_ADDR`. Behind Cloudflare or a proxy, use the `ffgh_visitor_ip` filter.
+
 ### Google Analytics events
 
 **Settings → Growth Hub → Send call clicks and form leads to Google Analytics** (on by default, also on sites that updated from 0.2.x). When it's off, the script isn't loaded at all.
@@ -154,7 +168,9 @@ Shows the business's newest Google reviews from Growth Hub (`GET /reviews` in [A
 | Event | When | Parameters |
 |---|---|---|
 | `click_to_call` | A visitor clicks any `tel:` link, including Elementor buttons, popups and links added after the page loaded | `link_location`: `header`, `footer`, `popup`, the `aria-label` of the closest labelled section, or `page`; `page_path` |
-| `generate_lead` | An Elementor Pro form with **Send to Growth Hub** in its actions is submitted **successfully** (Elementor's `submit_success`) | `form_name`: the form's name, or `form-<element id>` if it has none; `page_path` |
+| `generate_lead` | An Elementor Pro form with **Send to Growth Hub** in its actions is submitted **successfully** (Elementor's `submit_success`), or the Google Profile Check's report form is sent | `form_name`: the form's name, or `form-<element id>` if it has none ("Google listing check" for the report form); `page_path` |
+| `listing_check_run` | A Google Profile Check answers | `result`: `found`, `closed`, `not_found` or the error (`busy`, `too_many_checks`, ...); `page_path` |
+| `listing_check_contact` | A visitor taps Text me or Email me on the check | `method`: `text` or `email`; `page_path` |
 
 - **Never sent:** the phone number, names, emails, messages, any other field value, or the query string (`page_path` is the path only).
 - Forms without **Send to Growth Hub**, validation errors and failed submissions (including another action failing) send nothing. The server marks only Growth Hub forms' success responses, and the script listens only for `submit_success`.
@@ -290,7 +306,7 @@ On http://foundfirst-wp.test (and on foundfirst.us before each release), with De
 4. Run `composer test && composer test:js && composer lint`.
 5. Commit: `Release vX.Y.Z`.
 6. `bin/build-zip.sh` builds `dist/foundfirst-growth-hub.zip` from the committed code.
-7. **Install the zip on foundfirst.us first** (Plugins → Add New → Upload, replace current). Submit a real form, check it arrives in Growth Hub, check the email still arrives, check the settings page status and the promo, and a page with Google reviews. Run the Google Analytics manual test above (at least items 1, 3 and 8).
+7. **Install the zip on foundfirst.us first** (Plugins → Add New → Upload, replace current). Submit a real form, check it arrives in Growth Hub, check the email still arrives, check the settings page status and the promo, a page with Google reviews, and a page with the Google Profile Check. Run the Google Analytics manual test above (at least items 1, 3 and 8).
 8. Tag and push: `git tag vX.Y.Z && git push origin main --tags`.
 9. Create the GitHub release from the tag, paste the changelog entry and **attach `dist/foundfirst-growth-hub.zip`** (keep that exact file name):
    `gh release create vX.Y.Z dist/foundfirst-growth-hub.zip --title vX.Y.Z --notes-file <notes>`
