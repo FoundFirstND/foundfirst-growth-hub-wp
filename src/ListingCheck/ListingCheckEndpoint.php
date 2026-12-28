@@ -162,7 +162,8 @@ final class ListingCheckEndpoint {
 	/**
 	 * The report form: queue the lead (an outage delays it, never loses it). A bot (honeypot) or
 	 * a form whose consent wording doesn't match its signature gets the same "on the way" answer,
-	 * and nothing is sent.
+	 * and nothing is sent. A form without the SMS box (the default) sends no wording: the lead
+	 * goes with no text consent.
 	 *
 	 * @param array $params Request fields.
 	 * @return array{0: int, 1: array}
@@ -184,7 +185,7 @@ final class ListingCheckEndpoint {
 				return array( 422, array( 'error' => 'invalid' ) );
 			}
 
-			if ( '' === $consent || ! hash_equals( self::sign( $consent ), self::field( $params, 'sig' ) ) ) {
+			if ( '' !== $consent && ! hash_equals( self::sign( $consent ), self::field( $params, 'sig' ) ) ) {
 				return $done;
 			}
 
@@ -196,7 +197,7 @@ final class ListingCheckEndpoint {
 					'phone'           => sanitize_text_field( self::field( $params, 'phone' ) ),
 					'page_url'        => self::page_url( $params ),
 					'form_name'       => self::FORM_NAME,
-					'sms_consent'     => in_array( self::field( $params, 'sms_consent' ), array( '1', 'true' ), true ),
+					'sms_consent'     => '' !== $consent && in_array( self::field( $params, 'sms_consent' ), array( '1', 'true' ), true ),
 					'consent_text'    => $consent,
 					'submitted_at'    => wp_date( 'c' ),
 					'ip'              => VisitorIp::get(),

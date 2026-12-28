@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 final class ListingCheckWidget extends Widget_Base {
 
 	/** The widget's settings that map to shortcode options. */
-	private const OPTIONS = array( 'heading', 'button', 'consent', 'text_number', 'email' );
+	private const OPTIONS = array( 'heading', 'button', 'consent_box', 'consent', 'text_number', 'email' );
 
 	/**
 	 * Widget name (stored in page data).
@@ -107,12 +107,26 @@ final class ListingCheckWidget extends Widget_Base {
 		);
 
 		$this->add_control(
+			'consent_box',
+			array(
+				'label'        => __( 'Show text consent box', 'foundfirst-growth-hub' ),
+				'type'         => Controls_Manager::SWITCHER,
+				'label_on'     => __( 'Show', 'foundfirst-growth-hub' ),
+				'label_off'    => __( 'Hide', 'foundfirst-growth-hub' ),
+				'return_value' => 'yes',
+				'default'      => '',
+				'description'  => __( 'Off: the report form has no SMS box and the lead has no text consent. Turn it on only when the business\'s approved texting campaign covers this form (approved campaigns can\'t be edited).', 'foundfirst-growth-hub' ),
+			)
+		);
+
+		$this->add_control(
 			'consent',
 			array(
 				'label'       => __( 'SMS box wording', 'foundfirst-growth-hub' ),
 				'type'        => Controls_Manager::TEXTAREA,
 				'placeholder' => ListingCheckForm::default_consent(),
-				'description' => __( 'On the report form. Empty: the wording shown here. It must match the business\'s texting campaign.', 'foundfirst-growth-hub' ),
+				'description' => __( 'Empty: the wording shown here. It must match the business\'s texting campaign.', 'foundfirst-growth-hub' ),
+				'condition'   => array( 'consent_box' => 'yes' ),
 			)
 		);
 

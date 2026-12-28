@@ -593,9 +593,10 @@
 					name: fields.name.value.trim(),
 					email: email,
 					phone: fields.phone.value.trim(),
-					sms_consent: fields.sms_consent.checked ? '1' : '',
-					consent_text: fields.consent_text.value,
-					sig: fields.sig.value,
+					// The SMS box is only on the form when the shortcode turns it on.
+					sms_consent: fields.sms_consent && fields.sms_consent.checked ? '1' : '',
+					consent_text: fields.consent_text ? fields.consent_text.value : '',
+					sig: fields.sig ? fields.sig.value : '',
 					website: fields.website.value,
 					page_url: pageUrl(),
 				} ).then( function ( answer ) {

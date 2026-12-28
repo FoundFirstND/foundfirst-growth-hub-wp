@@ -91,10 +91,12 @@ final class ListingCheckForm {
 	}
 
 	/**
-	 * [growthhub_listing_check heading="..." button="..." consent="..." text_number="+17015990187"
-	 * email="info@example.com" class="extra-class"]
+	 * [growthhub_listing_check heading="..." button="..." consent_box="no|yes" consent="..."
+	 * text_number="+17015990187" email="info@example.com" class="extra-class"]
 	 *
-	 * text_number and email win over the business's settings in Growth Hub. Outputs nothing if
+	 * consent_box="yes" shows the SMS box on the report form (off by default: turn it on only when
+	 * the business's approved texting campaign covers this form). text_number and email win over
+	 * the business's settings in Growth Hub. Outputs nothing if
 	 * anything goes wrong.
 	 *
 	 * @param array|string $atts Shortcode attributes.
@@ -105,6 +107,7 @@ final class ListingCheckForm {
 				array(
 					'heading'     => __( 'Free Google Profile Check', 'foundfirst-growth-hub' ),
 					'button'      => __( 'Check my Google Profile', 'foundfirst-growth-hub' ),
+					'consent_box' => 'no',
 					'consent'     => '',
 					'text_number' => '',
 					'email'       => '',
@@ -180,9 +183,11 @@ final class ListingCheckForm {
 		$html .= self::input( $id . '-your-name', 'name', __( 'Your name', 'foundfirst-growth-hub' ), 'text', 'name', 255, true );
 		$html .= self::input( $id . '-email', 'email', __( 'Email', 'foundfirst-growth-hub' ), 'email', 'email', 255, true );
 		$html .= self::input( $id . '-phone', 'phone', __( 'Phone (optional)', 'foundfirst-growth-hub' ), 'tel', 'tel', 50, false );
-		$html .= '<p class="ffgh-listing-check__consent"><label><input type="checkbox" name="sms_consent" value="1"> <span>' . esc_html( $consent ) . '</span></label></p>';
-		$html .= '<input type="hidden" name="consent_text" value="' . esc_attr( $consent ) . '">';
-		$html .= '<input type="hidden" name="sig" value="' . esc_attr( ListingCheckEndpoint::sign( $consent ) ) . '">';
+		if ( self::consent_box( (string) $atts['consent_box'] ) ) {
+			$html .= '<p class="ffgh-listing-check__consent"><label><input type="checkbox" name="sms_consent" value="1"> <span>' . esc_html( $consent ) . '</span></label></p>';
+			$html .= '<input type="hidden" name="consent_text" value="' . esc_attr( $consent ) . '">';
+			$html .= '<input type="hidden" name="sig" value="' . esc_attr( ListingCheckEndpoint::sign( $consent ) ) . '">';
+		}
 		$html .= self::honeypot( $id . '-report' );
 		$html .= '<p class="ffgh-listing-check__message" role="alert" hidden></p>';
 		$html .= self::button( __( 'Email me my report', 'foundfirst-growth-hub' ), $elementor );
@@ -269,6 +274,15 @@ final class ListingCheckForm {
 
 		return '<div class="ffgh-listing-check__actions elementor-button-wrapper"><button type="submit" class="ffgh-listing-check__button elementor-button">'
 			. '<span class="elementor-button-content-wrapper"><span class="elementor-button-text">' . esc_html( $text ) . '</span></span></button></div>';
+	}
+
+	/**
+	 * Whether the shortcode turns the SMS box on ("yes", "on", "true" or "1"). Off otherwise.
+	 *
+	 * @param string $value consent_box as given.
+	 */
+	public static function consent_box( string $value ): bool {
+		return in_array( strtolower( trim( $value ) ), array( 'yes', 'on', 'true', '1' ), true );
 	}
 
 	/**

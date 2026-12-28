@@ -350,6 +350,32 @@ final class ListingCheckTest extends TestCase {
 		$this->assertArrayNotHasKey( 'consent_text', $this->http->requests[0]['body'] );
 	}
 
+	public function test_a_form_without_the_sms_box_is_a_lead_with_no_text_consent(): void {
+		$this->http->push( new Response( 201 ), new Response( 201 ) );
+
+		$without_box = self::report();
+		unset( $without_box['sms_consent'], $without_box['consent_text'], $without_box['sig'] );
+		$this->assertSame( array( 200, array( 'ok' => true ) ), $this->endpoint->report( $without_box ) );
+
+		// A ticked box with no wording (a forged field) is still no consent.
+		$this->endpoint->report(
+			self::report(
+				array(
+					'consent_text' => '',
+					'sig'          => '',
+				)
+			)
+		);
+
+		foreach ( $this->http->requests as $request ) {
+			$this->assertSame( self::UUID, $request['body']['listing_check'] );
+			$this->assertSame( '701-555-0100', $request['body']['phone'] );
+			$this->assertFalse( $request['body']['sms_consent'] );
+			$this->assertArrayNotHasKey( 'consent_text', $request['body'] );
+		}
+		$this->assertCount( 2, $this->http->requests );
+	}
+
 	public function test_a_bot_or_changed_wording_is_thanked_and_nothing_is_sent(): void {
 		$this->assertSame( array( 200, array( 'ok' => true ) ), $this->endpoint->report( self::report( array( 'website' => 'http://spam.example' ) ) ) );
 		$this->assertSame( array( 200, array( 'ok' => true ) ), $this->endpoint->report( self::report( array( 'consent_text' => 'Something the page never showed.' ) ) ) );
@@ -395,8 +421,9 @@ final class ListingCheckTest extends TestCase {
 
 		$html = ( new ListingCheckForm() )->shortcode(
 			array(
-				'consent' => self::CONSENT,
-				'heading' => 'Check yours',
+				'consent_box' => 'yes',
+				'consent'     => self::CONSENT,
+				'heading'     => 'Check yours',
 			)
 		);
 
@@ -415,7 +442,22 @@ final class ListingCheckTest extends TestCase {
 	public function test_the_default_wording_names_the_site(): void {
 		$this->keys();
 
-		$this->assertStringContainsString( 'receive text messages from FoundFirst at the number above', ( new ListingCheckForm() )->shortcode( array() ) );
+		$this->assertStringContainsString( 'receive text messages from FoundFirst at the number above', ( new ListingCheckForm() )->shortcode( array( 'consent_box' => 'yes' ) ) );
+	}
+
+	public function test_by_default_the_report_form_has_no_sms_box_and_an_optional_phone(): void {
+		$this->keys();
+
+		foreach ( array( array(), array( 'consent_box' => 'no' ), array( 'consent_box' => 'maybe' ) ) as $atts ) {
+			$html = ( new ListingCheckForm() )->shortcode( $atts + array( 'consent' => self::CONSENT ) );
+
+			$this->assertStringNotContainsString( 'sms_consent', $html );
+			$this->assertStringNotContainsString( 'consent_text', $html );
+			$this->assertStringNotContainsString( 'name="sig"', $html );
+			$this->assertStringNotContainsString( self::CONSENT, $html );
+			$this->assertStringContainsString( '>Phone (optional)</label>', $html );
+			$this->assertStringContainsString( 'name="phone" autocomplete="tel" maxlength="50">', $html, 'not required' );
+		}
 	}
 
 	public function test_without_javascript_visitors_get_the_two_buttons(): void {
@@ -470,10 +512,12 @@ final class ListingCheckTest extends TestCase {
 				array(
 					'heading'     => 'Check yours',
 					'button'      => '',
+					'consent_box' => '',
 					'text_number' => '701-599-0187',
 					'_css_id'     => 'ignored',
 				)
 			)
 		);
+		$this->assertSame( array( 'consent_box' => 'yes' ), ListingCheckWidget::options( array( 'consent_box' => 'yes' ) ) );
 	}
 }

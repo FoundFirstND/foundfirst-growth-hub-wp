@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.1 (unreleased)
+
+### Google Profile Check
+
+- **New option: Show text consent box** (widget), `consent_box="yes"` (shortcode). **Off by default.** Off, the report form has no SMS box, the lead is sent with no text consent (`sms_consent: false`, no wording), and the phone field is optional. Turn it on only when the business's approved A2P campaign covers this form, because approved campaigns can't be edited. FoundFirst's approved campaign covers only the Lead Leak Check form's opt-in, so the Google Profile Check collects no text consent for now.
+- The **Text me about my score** button stays: the visitor texts the business first.
+- A report form sent with no wording is now a lead without consent (in 0.12.0 every form had the box, so a missing wording was dropped). A wording that doesn't match its signature is still dropped.
+
 ## 0.12.0 (unreleased)
 
 The Free Google Profile Check: a visitor scores their Google listing and asks for the full report, which lands in Growth Hub as a lead.
