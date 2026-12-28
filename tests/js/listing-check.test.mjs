@@ -47,3 +47,60 @@ test( 'the shortcode\'s number and email win over Growth Hub\'s', () => {
 	assert.equal( contact.email, 'info@foundfirst.us' );
 	assert.equal( contact.text_body, 'Hi' );
 } );
+
+// A tiny DOM for the contact line: elements with children, text and attributes.
+function fakeDocument() {
+	const text = ( value ) => ( { nodeType: 3, textContent: String( value ) } );
+	const element = ( tag ) => ( {
+		tagName: tag.toUpperCase(),
+		className: '',
+		textContent: '',
+		children: [],
+		attributes: {},
+		listeners: {},
+		appendChild( child ) {
+			this.children.push( child );
+			return child;
+		},
+		setAttribute( name, value ) {
+			this.attributes[ name ] = String( value );
+		},
+		addEventListener( name, handler ) {
+			this.listeners[ name ] = handler;
+		},
+	} );
+	return { readyState: 'complete', querySelectorAll: () => [], createElement: element, createTextNode: text, body: null };
+}
+
+function loadWithDom() {
+	const window = {};
+	const document = fakeDocument();
+	window.window = window;
+	vm.runInNewContext( SOURCE, { window, document } );
+	return window.ffghListingCheck;
+}
+
+function words( node ) {
+	return node.textContent + node.children.map( ( child ) => ( child.children ? words( child ) : child.textContent ) ).join( '' );
+}
+
+const root = ( attributes ) => ( { getAttribute: ( name ) => attributes[ name ] || '' } );
+const CONTACT = { text_number: '+17015990187', email: 'info@foundfirst.us', text_body: 'Hi', email_subject: 'Check' };
+
+test( 'one small line under the report form, with both links', () => {
+	const line = loadWithDom().contactLine( root( {} ), CONTACT );
+	const links = line.children.filter( ( child ) => 'A' === child.tagName );
+
+	assert.equal( words( line ), 'Rather talk it through? Text us or email us' );
+	assert.deepEqual( links.map( ( link ) => link.attributes.href ), [ 'sms:+17015990187?&body=Hi', 'mailto:info@foundfirst.us?subject=Check' ] );
+} );
+
+test( 'with only an email, the line reads "Email us"', () => {
+	const line = loadWithDom().contactLine( root( {} ), { email: 'info@foundfirst.us' } );
+
+	assert.equal( words( line ), 'Rather talk it through? Email us' );
+} );
+
+test( 'with no number or email, there is no line', () => {
+	assert.equal( loadWithDom().contactLine( root( {} ), {} ), null );
+} );

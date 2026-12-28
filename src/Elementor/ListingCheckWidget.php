@@ -133,7 +133,7 @@ final class ListingCheckWidget extends Widget_Base {
 		$this->add_control(
 			'text_number',
 			array(
-				'label'       => __( '"Text me" number', 'foundfirst-growth-hub' ),
+				'label'       => __( '"Text us" number', 'foundfirst-growth-hub' ),
 				'type'        => Controls_Manager::TEXT,
 				'placeholder' => '701-599-0187',
 				'description' => __( 'Empty: the number set for this business in Growth Hub.', 'foundfirst-growth-hub' ),
@@ -143,7 +143,7 @@ final class ListingCheckWidget extends Widget_Base {
 		$this->add_control(
 			'email',
 			array(
-				'label'       => __( '"Email me" address', 'foundfirst-growth-hub' ),
+				'label'       => __( '"Email us" address', 'foundfirst-growth-hub' ),
 				'type'        => Controls_Manager::TEXT,
 				'placeholder' => 'info@example.com',
 				'description' => __( 'Empty: the address set for this business in Growth Hub.', 'foundfirst-growth-hub' ),

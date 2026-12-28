@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.2 (unreleased)
+
+### Google Profile Check layout
+
+- **The report form comes right after the score and checks**, with nothing in between. Heading "Get your full report by email", button "Send my report".
+- **One small line under the form** replaces the two buttons: "Rather talk it through? Text us or email us". Both links work as before (the text is filled in with the business name and score).
+- **After sending**, the form is replaced by the green "It's on the way" message, scrolled into view, with **Text us** and **Email us** buttons below it.
+- **Text us / Email us** is now the label everywhere the buttons show: "taking a break", closed, not found, and without JavaScript. The widget's fields are now "Text us" number and "Email us" address.
+- **New body class `ffgh-has-result`** while a real result shows (a score or a closed listing), removed when a new check starts, so a page can hide a sample result card.
+- **Dark sections:** the gray message box, table lines and borders follow the section's text color; labels on Elementor sites no longer take the kit's (often dark) text color; the inputs keep the theme's text color; buttons without Elementor have an outline.
+
 ## 0.12.1 (unreleased)
 
 ### Google Profile Check

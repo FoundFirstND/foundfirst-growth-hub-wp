@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  * routes, and the report form. Its CSS, JS and Cloudflare Turnstile load only on pages that show it.
  *
  * Shown only with a Turnstile site key and a Growth Hub site key saved. Until then visitors see
- * nothing and admins see a note. Without JavaScript, visitors see the Text me / Email me buttons
+ * nothing and admins see a note. Without JavaScript, visitors see the Text us / Email us buttons
  * (when the shortcode gives text_number or email).
  *
  * Markup (override with these classes):
@@ -178,7 +178,7 @@ final class ListingCheckForm {
 
 		// The report form, shown after a score.
 		$html .= '<form class="ffgh-listing-check__report" hidden novalidate>';
-		$html .= '<h3 class="ffgh-listing-check__subheading">' . esc_html__( 'Get your full report', 'foundfirst-growth-hub' ) . '</h3>';
+		$html .= '<h3 class="ffgh-listing-check__subheading">' . esc_html__( 'Get your full report by email', 'foundfirst-growth-hub' ) . '</h3>';
 		$html .= '<p>' . esc_html__( 'The 3 to 5 things to fix first, and how to do each one. We\'ll email it to you.', 'foundfirst-growth-hub' ) . '</p>';
 		$html .= self::input( $id . '-your-name', 'name', __( 'Your name', 'foundfirst-growth-hub' ), 'text', 'name', 255, true );
 		$html .= self::input( $id . '-email', 'email', __( 'Email', 'foundfirst-growth-hub' ), 'email', 'email', 255, true );
@@ -190,7 +190,7 @@ final class ListingCheckForm {
 		}
 		$html .= self::honeypot( $id . '-report' );
 		$html .= '<p class="ffgh-listing-check__message" role="alert" hidden></p>';
-		$html .= self::button( __( 'Email me my report', 'foundfirst-growth-hub' ), $elementor );
+		$html .= self::button( __( 'Send my report', 'foundfirst-growth-hub' ), $elementor );
 		$html .= '</form>';
 
 		$html .= '<div class="ffgh-listing-check__done" role="status" tabindex="-1" hidden><p><strong>' . esc_html__( 'It\'s on the way.', 'foundfirst-growth-hub' ) . '</strong> '
@@ -208,7 +208,7 @@ final class ListingCheckForm {
 	}
 
 	/**
-	 * The Text me / Email me buttons for visitors without JavaScript ('' with neither).
+	 * The Text us / Email us buttons for visitors without JavaScript ('' with neither).
 	 *
 	 * @param string $number    E.164 number, or ''.
 	 * @param string $email     Email, or ''.
@@ -223,10 +223,10 @@ final class ListingCheckForm {
 		$html  = '<div class="ffgh-listing-check__contact">';
 
 		if ( '' !== $number ) {
-			$html .= '<a class="' . esc_attr( $class ) . '" href="' . esc_url( 'sms:' . $number, array( 'sms' ) ) . '">' . esc_html__( 'Text me about my score', 'foundfirst-growth-hub' ) . '</a>';
+			$html .= '<a class="' . esc_attr( $class ) . '" href="' . esc_url( 'sms:' . $number, array( 'sms' ) ) . '">' . esc_html__( 'Text us', 'foundfirst-growth-hub' ) . '</a>';
 		}
 		if ( '' !== $email ) {
-			$html .= '<a class="' . esc_attr( $class ) . '" href="' . esc_url( 'mailto:' . $email, array( 'mailto' ) ) . '">' . esc_html__( 'Email me', 'foundfirst-growth-hub' ) . '</a>';
+			$html .= '<a class="' . esc_attr( $class ) . '" href="' . esc_url( 'mailto:' . $email, array( 'mailto' ) ) . '">' . esc_html__( 'Email us', 'foundfirst-growth-hub' ) . '</a>';
 		}
 
 		return $html . '</div>';

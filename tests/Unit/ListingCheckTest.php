@@ -456,6 +456,8 @@ final class ListingCheckTest extends TestCase {
 			$this->assertStringNotContainsString( 'name="sig"', $html );
 			$this->assertStringNotContainsString( self::CONSENT, $html );
 			$this->assertStringContainsString( '>Phone (optional)</label>', $html );
+			$this->assertStringContainsString( '>Get your full report by email</h3>', $html );
+			$this->assertStringContainsString( '>Send my report</button>', $html );
 			$this->assertStringContainsString( 'name="phone" autocomplete="tel" maxlength="50">', $html, 'not required' );
 		}
 	}
@@ -472,7 +474,8 @@ final class ListingCheckTest extends TestCase {
 
 		$this->assertStringContainsString( 'data-text-number="+17015990187"', $html );
 		$this->assertStringContainsString( '<noscript><div class="ffgh-listing-check__contact"><a class="ffgh-listing-check__button" href="sms:+17015990187">', $html );
-		$this->assertStringContainsString( 'href="mailto:info@foundfirst.us"', $html );
+		$this->assertStringContainsString( 'href="mailto:info@foundfirst.us">Email us</a>', $html );
+		$this->assertStringContainsString( '>Text us</a>', $html );
 	}
 
 	public function test_the_shortcode_options_are_escaped(): void {

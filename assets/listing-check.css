@@ -92,7 +92,8 @@
 .ffgh-listing-check__table th,
 .ffgh-listing-check__table td {
 	padding: 0.4em 0.5em;
-	border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+	border-bottom: 1px solid rgba(127, 127, 127, 0.3);
+	border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
 	text-align: left;
 }
 
@@ -115,7 +116,8 @@
 .ffgh-listing-check__done {
 	padding: 0.75em 1em;
 	border-radius: 6px;
-	background: #f4f4f5;
+	background: rgba(127, 127, 127, 0.12);
+	background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
 .ffgh-listing-check__message {
@@ -140,7 +142,8 @@
 	display: grid;
 	width: 100%;
 	padding: 0.6em 0.8em;
-	border: 1px solid rgba(0, 0, 0, 0.2);
+	border: 1px solid rgba(127, 127, 127, 0.4);
+	border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
 	border-radius: 6px;
 	background: transparent;
 	color: inherit;
@@ -170,6 +173,25 @@
 	flex-basis: 100%;
 }
 
+/* The report form, right under the score and checks. */
+
+.ffgh-listing-check__result .ffgh-listing-check__report {
+	margin: 0.5em 0 0;
+	padding: 1em;
+	border: 1px solid rgba(127, 127, 127, 0.4);
+	border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+	border-radius: 8px;
+}
+
+.ffgh-listing-check__talk {
+	font-size: 0.9em;
+}
+
+.ffgh-listing-check .ffgh-listing-check__talk-link {
+	color: inherit;
+	text-decoration: underline;
+}
+
 /* Buttons without Elementor: neutral, from a block theme's colors when it has them. */
 
 :where(.ffgh-listing-check:not(.ffgh-listing-check--elementor)) .ffgh-listing-check__button,
@@ -177,7 +199,8 @@
 :where(.ffgh-listing-check:not(.ffgh-listing-check--elementor)) .ffgh-listing-check__button:focus {
 	display: inline-block;
 	padding: 0.65em 1.4em;
-	border: 1px solid transparent;
+	border: 1px solid rgba(127, 127, 127, 0.5);
+	border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
 	border-radius: 4px;
 	background-color: var(--wp--preset--color--contrast, #1f2937);
 	color: var(--wp--preset--color--base, #fff);
@@ -199,9 +222,9 @@
 
 /* Elementor: fields from the global colors and fonts; buttons from the kit, else the primary color. */
 
+/* Labels keep the section's text color (the kit's text color is often dark, and the check can sit on a dark section). */
 .ffgh-listing-check--elementor .ffgh-listing-check__field label,
 .ffgh-listing-check--elementor .ffgh-listing-check__consent label {
-	color: var(--e-global-color-text);
 	font-family: var(--e-global-typography-text-font-family);
 }
 
@@ -210,7 +233,6 @@
 	border: 1px solid #69727d;
 	border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
 	border-radius: 3px;
-	color: var(--e-global-color-text);
 	font-family: var(--e-global-typography-text-font-family);
 	font-size: var(--e-global-typography-text-font-size);
 }
@@ -223,6 +245,7 @@
 	color: #fff;
 	font-family: var(--e-global-typography-accent-font-family);
 	font-weight: var(--e-global-typography-accent-font-weight, 500);
+	text-decoration: none;
 	cursor: pointer;
 }
 

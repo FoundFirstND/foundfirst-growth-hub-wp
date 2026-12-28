@@ -81,6 +81,9 @@
 
 	window.ffghListingCheck = {
 		ordinal: ordinal,
+		contactLine: function ( root, contact ) {
+			return contactLine( root, contact );
+		},
 		formatPhone: formatPhone,
 		smsHref: smsHref,
 		mailtoHref: mailtoHref,
@@ -189,7 +192,7 @@
 		var sms = smsHref( details.text_number, details.text_body );
 		var mail = mailtoHref( details.email, details.email_subject );
 
-		[ [ sms, 'Text me about my score', 'text' ], [ mail, 'Email me', 'email' ] ].forEach( function ( item ) {
+		[ [ sms, 'Text us', 'text' ], [ mail, 'Email us', 'email' ] ].forEach( function ( item ) {
 			if ( ! item[ 0 ] ) {
 				return;
 			}
@@ -207,6 +210,49 @@
 		}
 
 		return box;
+	}
+
+	// One small line under the report form: "Rather talk it through? Text us or email us".
+	function contactLine( root, contact ) {
+		var details = contactFor( root, contact );
+		var links = [
+			[ smsHref( details.text_number, details.text_body ), 'Text us', 'text' ],
+			[ mailtoHref( details.email, details.email_subject ), 'email us', 'email' ],
+		].filter( function ( item ) {
+			return '' !== item[ 0 ];
+		} );
+
+		if ( 0 === links.length ) {
+			return null;
+		}
+
+		var line = el( 'p', 'ffgh-listing-check__talk', 'Rather talk it through? ' );
+		links.forEach( function ( item, index ) {
+			if ( 1 === index ) {
+				line.appendChild( document.createTextNode( ' or ' ) );
+			}
+			// "Email us" when it's the only link, so the line still starts its sentence right.
+			var text = 0 === index ? item[ 1 ].charAt( 0 ).toUpperCase() + item[ 1 ].slice( 1 ) : item[ 1 ];
+			var link = el( 'a', 'ffgh-listing-check__talk-link', text );
+			link.setAttribute( 'href', item[ 0 ] );
+			link.addEventListener( 'click', function () {
+				track( root, 'listing_check_contact', { method: item[ 2 ] } );
+			} );
+			line.appendChild( link );
+		} );
+
+		return line;
+	}
+
+	// The page's body gets ffgh-has-result while a real result shows (the page can hide a sample).
+	function markResult( showing ) {
+		try {
+			if ( document.body && document.body.classList ) {
+				document.body.classList[ showing ? 'add' : 'remove' ]( 'ffgh-has-result' );
+			}
+		} catch ( e ) {
+			// Never break the page.
+		}
 	}
 
 	// ---- Talking to the site ----
@@ -257,7 +303,7 @@
 		var report = root.querySelector( '.ffgh-listing-check__report' );
 		var done = root.querySelector( '.ffgh-listing-check__done' );
 		var holder = root.querySelector( '.ffgh-listing-check__turnstile' );
-		var state = { uuid: '', widget: null, busy: false };
+		var state = { uuid: '', widget: null, busy: false, talk: null, after: null };
 
 		if ( ! form || ! result || ! endpoint ) {
 			return;
@@ -344,6 +390,13 @@
 		}
 
 		function show( nodes ) {
+			// The report form and its "on the way" message live inside a result while one shows;
+			// put them back (hidden) before the result is cleared.
+			[ report, done ].forEach( function ( node ) {
+				if ( node && node.parentNode === result ) {
+					root.appendChild( node );
+				}
+			} );
 			while ( result.firstChild ) {
 				result.removeChild( result.firstChild );
 			}
@@ -415,6 +468,14 @@
 				return [ item[ 1 ], checks[ item[ 0 ] ] ];
 			} ) ) );
 
+			// The report form right after the score and checks, then one small contact line.
+			// After sending, the form makes way for the "on the way" message and two buttons.
+			state.talk = contactLine( root, data.contact );
+			state.after = contactButtons( root, data.contact );
+			state.after.className += ' ffgh-listing-check__after';
+			state.after.hidden = true;
+			nodes.push( report, state.talk, done, state.after );
+
 			var comparison = data.comparison;
 			if ( comparison && Array.isArray( comparison.competitors ) ) {
 				nodes.push( el( 'h4', 'ffgh-listing-check__subheading', 'You and the top 3 nearby' ) );
@@ -452,9 +513,9 @@
 				} );
 			} );
 			nodes.push( credit( credits ) );
-			nodes.push( contactButtons( root, data.contact ) );
 
 			show( nodes );
+			markResult( true );
 
 			state.uuid = data.uuid;
 			if ( report ) {
@@ -471,6 +532,7 @@
 			text.appendChild( document.createTextNode( '. If that\'s wrong, fix it first: customers are being told not to come.' ) );
 			nodes.push( text, credit( ( data.business || {} ).credits ), contactButtons( root, data.contact ) );
 			show( nodes );
+			markResult( true );
 		}
 
 		function showMatches( data ) {
@@ -549,6 +611,7 @@
 				return;
 			}
 
+			markResult( false );
 			setBusy( form, true, true );
 			waitForToken( Date.now() ).then( function ( value ) {
 				if ( ! value ) {
@@ -603,9 +666,20 @@
 					setBusy( report, false );
 					if ( 200 === answer.status ) {
 						report.hidden = true;
+						if ( state.talk ) {
+							state.talk.hidden = true;
+						}
+						if ( state.after ) {
+							state.after.hidden = false;
+						}
 						if ( done ) {
 							done.hidden = false;
-							done.focus();
+							try {
+								done.scrollIntoView( { behavior: 'smooth', block: 'center' } );
+								done.focus( { preventScroll: true } );
+							} catch ( e ) {
+								done.focus();
+							}
 						}
 						track( root, 'generate_lead', { form_name: FORM_NAME } );
 					} else {
