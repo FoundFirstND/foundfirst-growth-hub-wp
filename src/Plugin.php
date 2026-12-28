@@ -9,6 +9,7 @@ namespace FoundFirst\GrowthHub;
 
 use FoundFirst\GrowthHub\Analytics\Tracking;
 use FoundFirst\GrowthHub\Api\Client;
+use FoundFirst\GrowthHub\Elementor\ListingCheckWidget;
 use FoundFirst\GrowthHub\Elementor\PromoWidget;
 use FoundFirst\GrowthHub\Elementor\ReviewsWidget;
 use FoundFirst\GrowthHub\Elementor\SendToGrowthHubAction;
@@ -18,6 +19,8 @@ use FoundFirst\GrowthHub\Leads\FailureNotifier;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\RetryPolicy;
 use FoundFirst\GrowthHub\Leads\WpdbQueue;
+use FoundFirst\GrowthHub\ListingCheck\ListingCheckEndpoint;
+use FoundFirst\GrowthHub\ListingCheck\ListingCheckForm;
 use FoundFirst\GrowthHub\Products\ProductSync;
 use FoundFirst\GrowthHub\Promo\PromoRenderer;
 use FoundFirst\GrowthHub\Promo\PromoService;
@@ -67,6 +70,13 @@ final class Plugin {
 	private static ?SignupForm $signup = null;
 
 	/**
+	 * Google Profile Check form instance.
+	 *
+	 * @var ListingCheckForm|null
+	 */
+	private static ?ListingCheckForm $listing_check = null;
+
+	/**
 	 * Register hooks. Called once from the main plugin file.
 	 */
 	public static function boot(): void {
@@ -94,6 +104,9 @@ final class Plugin {
 
 		// Growth Hub's form test (only while "Allow Growth Hub form tests" is on).
 		add_action( 'rest_api_init', array( self::class, 'register_form_test' ) );
+
+		// The Google Profile Check's routes (the browser → these → Growth Hub).
+		add_action( 'rest_api_init', array( self::class, 'register_listing_check' ) );
 
 		( new Tracking() )->register();
 
@@ -201,6 +214,7 @@ final class Plugin {
 		self::promo_renderer()->register();
 		self::reviews_renderer()->register();
 		self::signup_form()->register();
+		self::listing_check_form()->register();
 	}
 
 	/**
@@ -242,13 +256,25 @@ final class Plugin {
 	}
 
 	/**
-	 * Add the promo and reviews widgets to Elementor.
+	 * Register the Google Profile Check's REST routes. Never throws: this runs on every REST request.
+	 */
+	public static function register_listing_check(): void {
+		try {
+			( new ListingCheckEndpoint( new Client(), self::lead_sender() ) )->register();
+		} catch ( \Throwable $e ) {
+			unset( $e );
+		}
+	}
+
+	/**
+	 * Add the promo, reviews and Google Profile Check widgets to Elementor.
 	 *
 	 * @param \Elementor\Widgets_Manager $widgets Widgets manager.
 	 */
 	public static function register_widget( $widgets ): void {
 		$widgets->register( new PromoWidget() );
 		$widgets->register( new ReviewsWidget() );
+		$widgets->register( new ListingCheckWidget() );
 	}
 
 	/**
@@ -283,6 +309,17 @@ final class Plugin {
 		}
 
 		return self::$signup;
+	}
+
+	/**
+	 * Shared Google Profile Check form.
+	 */
+	public static function listing_check_form(): ListingCheckForm {
+		if ( null === self::$listing_check ) {
+			self::$listing_check = new ListingCheckForm();
+		}
+
+		return self::$listing_check;
 	}
 
 	/**

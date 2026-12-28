@@ -1,0 +1,275 @@
+/*
+ * FoundFirst Growth Hub: Free Google Profile Check ([growthhub_listing_check]).
+ *
+ * Follows the site like the sign-up form: without Elementor it inherits the theme's font and colors
+ * with a neutral button; with Elementor (.ffgh-listing-check--elementor) the buttons are Elementor's
+ * .elementor-button (Site Settings → Buttons) and fields use the global colors and fonts.
+ * Button rules use :where() to keep specificity low, so the kit's settings still win.
+ */
+
+.ffgh-listing-check {
+	display: grid;
+	gap: 1.25em;
+	max-width: 40rem;
+	margin: 1.5em 0;
+}
+
+.ffgh-listing-check form {
+	display: grid;
+	gap: 0.75em;
+}
+
+.ffgh-listing-check form[hidden],
+.ffgh-listing-check [hidden] {
+	display: none !important;
+}
+
+.ffgh-listing-check p,
+.ffgh-listing-check h2,
+.ffgh-listing-check h3,
+.ffgh-listing-check h4 {
+	margin: 0;
+}
+
+.ffgh-listing-check__field label {
+	display: block;
+	margin-bottom: 0.25em;
+	font-weight: 600;
+}
+
+.ffgh-listing-check .ffgh-listing-check__field input {
+	box-sizing: border-box;
+	width: 100%;
+	font: inherit;
+}
+
+.ffgh-listing-check__consent label {
+	display: flex;
+	gap: 0.5em;
+	align-items: flex-start;
+	font-size: 0.85em;
+}
+
+.ffgh-listing-check__consent input {
+	flex: none;
+	margin-top: 0.2em;
+}
+
+.ffgh-listing-check__fine,
+.ffgh-listing-check__credit,
+.ffgh-listing-check__or {
+	font-size: 0.85em;
+	opacity: 0.8;
+}
+
+/* Results */
+
+.ffgh-listing-check__result {
+	display: grid;
+	gap: 0.75em;
+}
+
+.ffgh-listing-check__result:empty {
+	display: none;
+}
+
+.ffgh-listing-check__result:focus,
+.ffgh-listing-check__done:focus {
+	outline: none;
+}
+
+.ffgh-listing-check__score strong {
+	display: block;
+	font-size: 1.5em;
+	line-height: 1.2;
+}
+
+.ffgh-listing-check__table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.ffgh-listing-check__table th,
+.ffgh-listing-check__table td {
+	padding: 0.4em 0.5em;
+	border-bottom: 1px solid rgba(127, 127, 127, 0.3);
+	border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	text-align: left;
+}
+
+.ffgh-listing-check__table td {
+	text-align: right;
+}
+
+.ffgh-listing-check__table th {
+	font-weight: 400;
+}
+
+.ffgh-listing-check__table thead th,
+.ffgh-listing-check__you th,
+.ffgh-listing-check__you td {
+	font-weight: 600;
+}
+
+.ffgh-listing-check__notice,
+.ffgh-listing-check__message,
+.ffgh-listing-check__done {
+	padding: 0.75em 1em;
+	border-radius: 6px;
+	background: rgba(127, 127, 127, 0.12);
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.ffgh-listing-check__message {
+	background: #fdecea;
+	color: #8a1c13;
+}
+
+.ffgh-listing-check__done {
+	background: #e8f5e9;
+	color: #1b5e20;
+}
+
+.ffgh-listing-check__matches {
+	display: grid;
+	gap: 0.5em;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ffgh-listing-check .ffgh-listing-check__match {
+	display: grid;
+	width: 100%;
+	padding: 0.6em 0.8em;
+	border: 1px solid rgba(127, 127, 127, 0.4);
+	border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.ffgh-listing-check .ffgh-listing-check__link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.ffgh-listing-check__contact {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em 0.75em;
+	align-items: center;
+}
+
+.ffgh-listing-check__or {
+	flex-basis: 100%;
+}
+
+/* The report form, right under the score and checks. */
+
+.ffgh-listing-check__result .ffgh-listing-check__report {
+	margin: 0.5em 0 0;
+	padding: 1em;
+	border: 1px solid rgba(127, 127, 127, 0.4);
+	border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+	border-radius: 8px;
+}
+
+.ffgh-listing-check__talk {
+	font-size: 0.9em;
+}
+
+.ffgh-listing-check .ffgh-listing-check__talk-link {
+	color: inherit;
+	text-decoration: underline;
+}
+
+/* Buttons without Elementor: neutral, from a block theme's colors when it has them. */
+
+:where(.ffgh-listing-check:not(.ffgh-listing-check--elementor)) .ffgh-listing-check__button,
+:where(.ffgh-listing-check:not(.ffgh-listing-check--elementor)) .ffgh-listing-check__button:hover,
+:where(.ffgh-listing-check:not(.ffgh-listing-check--elementor)) .ffgh-listing-check__button:focus {
+	display: inline-block;
+	padding: 0.65em 1.4em;
+	border: 1px solid rgba(127, 127, 127, 0.5);
+	border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+	border-radius: 4px;
+	background-color: var(--wp--preset--color--contrast, #1f2937);
+	color: var(--wp--preset--color--base, #fff);
+	font: inherit;
+	font-weight: 600;
+	line-height: 1.2;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+:where(.ffgh-listing-check:not(.ffgh-listing-check--elementor)) .ffgh-listing-check__button:hover {
+	opacity: 0.88;
+}
+
+.ffgh-listing-check__button[disabled] {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+/* Elementor: fields from the global colors and fonts; buttons from the kit, else the primary color. */
+
+/* Labels keep the section's text color (the kit's text color is often dark, and the check can sit on a dark section). */
+.ffgh-listing-check--elementor .ffgh-listing-check__field label,
+.ffgh-listing-check--elementor .ffgh-listing-check__consent label {
+	font-family: var(--e-global-typography-text-font-family);
+}
+
+.ffgh-listing-check--elementor .ffgh-listing-check__field input {
+	padding: 0.5em 0.75em;
+	border: 1px solid #69727d;
+	border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+	border-radius: 3px;
+	font-family: var(--e-global-typography-text-font-family);
+	font-size: var(--e-global-typography-text-font-size);
+}
+
+:where(.ffgh-listing-check--elementor) .elementor-button,
+:where(.ffgh-listing-check--elementor) .elementor-button:hover,
+:where(.ffgh-listing-check--elementor) .elementor-button:focus {
+	border-color: transparent;
+	background-color: var(--e-global-color-primary, #1f2a24);
+	color: #fff;
+	font-family: var(--e-global-typography-accent-font-family);
+	font-weight: var(--e-global-typography-accent-font-weight, 500);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+/* Focus: always visible. */
+
+.ffgh-listing-check input:focus-visible,
+.ffgh-listing-check button:focus-visible,
+.ffgh-listing-check a:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+/* The honeypot: off screen, never shown to people. */
+
+.ffgh-listing-check__hp {
+	position: absolute !important;
+	left: -9999px !important;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+
+.ffgh-listing-check__note {
+	padding: 1em;
+	border: 1px dashed currentColor;
+	opacity: 0.7;
+}
