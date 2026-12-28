@@ -11,6 +11,8 @@
 	var FORM_NAME = 'Google listing check';
 	var REQUEST_TIMEOUT_MS = 20000;
 	var TOKEN_WAIT_MS = 20000;
+	// Cloudflare's tokens last 5 minutes and work once; get a new one before 4.
+	var TOKEN_MAX_AGE_MS = 240000;
 
 	var MESSAGES = {
 		invalid: 'Type your business name, and the city and state.',
@@ -79,8 +81,34 @@
 		};
 	}
 
+	/**
+	 * Whether the widget's token can still be sent: issued less than 4 minutes ago, not marked
+	 * expired by Turnstile, and the tab hasn't been in the background since (a phone may have
+	 * frozen the page, so Turnstile couldn't refresh it).
+	 */
+	function tokenIsFresh( issuedAt, hiddenAt, now, expired ) {
+		if ( expired || ! issuedAt ) {
+			return false;
+		}
+		if ( hiddenAt && hiddenAt >= issuedAt ) {
+			return false;
+		}
+		return now - issuedAt < TOKEN_MAX_AGE_MS;
+	}
+
+	/**
+	 * One quiet retry with a new token when Cloudflare said the token was invalid, expired or
+	 * already used (Growth Hub's reason "stale").
+	 */
+	function shouldRetryBotCheck( answer, retried ) {
+		return ! retried && !! answer && 422 === answer.status && !! answer.body
+			&& 'bot_check_failed' === answer.body.error && 'stale' === answer.body.reason;
+	}
+
 	window.ffghListingCheck = {
 		ordinal: ordinal,
+		tokenIsFresh: tokenIsFresh,
+		shouldRetryBotCheck: shouldRetryBotCheck,
 		contactLine: function ( root, contact ) {
 			return contactLine( root, contact );
 		},
@@ -303,7 +331,7 @@
 		var report = root.querySelector( '.ffgh-listing-check__report' );
 		var done = root.querySelector( '.ffgh-listing-check__done' );
 		var holder = root.querySelector( '.ffgh-listing-check__turnstile' );
-		var state = { uuid: '', widget: null, busy: false, talk: null, after: null };
+		var state = { uuid: '', widget: null, busy: false, talk: null, after: null, tokenAt: 0, hiddenAt: 0 };
 
 		if ( ! form || ! result || ! endpoint ) {
 			return;
@@ -311,6 +339,18 @@
 
 		form.hidden = false;
 		renderTurnstile();
+
+		// A tab in the background (or restored from the back/forward cache) may hold a dead token.
+		document.addEventListener( 'visibilitychange', function () {
+			if ( document.hidden ) {
+				state.hiddenAt = Date.now();
+			}
+		} );
+		window.addEventListener( 'pageshow', function ( event ) {
+			if ( event && event.persisted ) {
+				state.hiddenAt = Date.now();
+			}
+		} );
 
 		function renderTurnstile( tries ) {
 			tries = tries || 0;
@@ -330,6 +370,13 @@
 					sitekey: holder.getAttribute( 'data-sitekey' ),
 					appearance: 'interaction-only',
 					action: 'listing-check',
+					'refresh-expired': 'auto',
+					callback: function () {
+						state.tokenAt = Date.now();
+					},
+					'expired-callback': function () {
+						state.tokenAt = 0;
+					},
 				} );
 			} catch ( e ) {
 				state.widget = null;
@@ -358,7 +405,29 @@
 			} );
 		}
 
+		function isExpired() {
+			try {
+				return null !== state.widget && !! window.turnstile && 'function' === typeof window.turnstile.isExpired
+					&& !! window.turnstile.isExpired( state.widget );
+			} catch ( e ) {
+				return false;
+			}
+		}
+
+		// The current token if it's still good, or a new one.
+		function freshToken() {
+			var value = token();
+			if ( value && tokenIsFresh( state.tokenAt, state.hiddenAt, Date.now(), isExpired() ) ) {
+				return Promise.resolve( value );
+			}
+			if ( value ) {
+				resetTurnstile();
+			}
+			return waitForToken( Date.now() );
+		}
+
 		function resetTurnstile() {
+			state.tokenAt = 0;
 			try {
 				if ( null !== state.widget && window.turnstile ) {
 					window.turnstile.reset( state.widget );
@@ -613,18 +682,32 @@
 
 			markResult( false );
 			setBusy( form, true, true );
-			waitForToken( Date.now() ).then( function ( value ) {
-				if ( ! value ) {
-					setBusy( form, false );
-					message( form, MESSAGES.bot_check_failed );
-					return null;
-				}
+
+			function send( value ) {
 				return post( endpoint, {
 					name: name,
 					city: city,
 					turnstile_token: value,
 					website: form.elements.website.value,
 					page_url: pageUrl(),
+				} );
+			}
+
+			freshToken().then( function ( value ) {
+				if ( ! value ) {
+					setBusy( form, false );
+					message( form, MESSAGES.bot_check_failed );
+					return null;
+				}
+				return send( value );
+			} ).then( function ( answer ) {
+				if ( ! shouldRetryBotCheck( answer, false ) ) {
+					return answer;
+				}
+				// The token was expired or used: quietly get a new one and try once more.
+				resetTurnstile();
+				return waitForToken( Date.now() ).then( function ( value ) {
+					return value ? send( value ) : answer;
 				} );
 			} ).then( function ( answer ) {
 				if ( ! answer ) {

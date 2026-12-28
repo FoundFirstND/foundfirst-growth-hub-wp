@@ -104,3 +104,22 @@ test( 'with only an email, the line reads "Email us"', () => {
 test( 'with no number or email, there is no line', () => {
 	assert.equal( loadWithDom().contactLine( root( {} ), {} ), null );
 } );
+
+test( 'a token is sent only while fresh: under 4 minutes, not expired, tab not hidden since', () => {
+	const issued = 1_000_000;
+	assert.equal( helpers.tokenIsFresh( issued, 0, issued + 60_000, false ), true );
+	assert.equal( helpers.tokenIsFresh( issued, 0, issued + 240_000, false ), false );
+	assert.equal( helpers.tokenIsFresh( issued, 0, issued + 1_000, true ), false );
+	assert.equal( helpers.tokenIsFresh( 0, 0, issued, false ), false );
+	assert.equal( helpers.tokenIsFresh( issued, issued + 5_000, issued + 10_000, false ), false );
+	assert.equal( helpers.tokenIsFresh( issued, issued - 5_000, issued + 10_000, false ), true );
+} );
+
+test( 'one quiet retry, only when Cloudflare said the token was stale', () => {
+	const stale = { status: 422, body: { error: 'bot_check_failed', reason: 'stale' } };
+	assert.equal( helpers.shouldRetryBotCheck( stale, false ), true );
+	assert.equal( helpers.shouldRetryBotCheck( stale, true ), false );
+	assert.equal( helpers.shouldRetryBotCheck( { status: 422, body: { error: 'bot_check_failed' } }, false ), false );
+	assert.equal( helpers.shouldRetryBotCheck( { status: 503, body: { error: 'busy' } }, false ), false );
+	assert.equal( helpers.shouldRetryBotCheck( null, false ), false );
+} );

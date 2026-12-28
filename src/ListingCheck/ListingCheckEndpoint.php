@@ -245,11 +245,15 @@ final class ListingCheckEndpoint {
 		}
 
 		if ( in_array( $response->status, array( 404, 422, 429, 503 ), true ) && in_array( $error, self::KNOWN_ERRORS, true ) ) {
+			// "stale": the token was invalid, expired or used, so the browser may get a new one and try once more.
+			$reason = 'bot_check_failed' === $error && 'stale' === ( $body['reason'] ?? null ) ? 'stale' : null;
+
 			return array(
 				$response->status,
 				array_filter(
 					array(
 						'error'   => $error,
+						'reason'  => $reason,
 						'contact' => $contact,
 					)
 				),

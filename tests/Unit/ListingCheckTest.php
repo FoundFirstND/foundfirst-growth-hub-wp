@@ -243,6 +243,42 @@ final class ListingCheckTest extends TestCase {
 			),
 			'too many'         => array( new Response( 429, array( 'error' => 'too_many_checks' ) ), 429, array( 'error' => 'too_many_checks' ) ),
 			'bot check failed' => array( new Response( 422, array( 'error' => 'bot_check_failed' ) ), 422, array( 'error' => 'bot_check_failed' ) ),
+			'stale token'      => array(
+				new Response(
+					422,
+					array(
+						'error'  => 'bot_check_failed',
+						'reason' => 'stale',
+					)
+				),
+				422,
+				array(
+					'error'  => 'bot_check_failed',
+					'reason' => 'stale',
+				),
+			),
+			'other reason'     => array(
+				new Response(
+					422,
+					array(
+						'error'  => 'bot_check_failed',
+						'reason' => '<b>x</b>',
+					)
+				),
+				422,
+				array( 'error' => 'bot_check_failed' ),
+			),
+			'reason elsewhere' => array(
+				new Response(
+					429,
+					array(
+						'error'  => 'too_many_checks',
+						'reason' => 'stale',
+					)
+				),
+				429,
+				array( 'error' => 'too_many_checks' ),
+			),
 			'validation'       => array(
 				new Response(
 					422,

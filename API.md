@@ -633,7 +633,7 @@ curl -X POST https://app.foundfirst.us/api/v1/listing-checks \
     "city": "Grand Forks, ND",
     "turnstile_token": "XXXX.DUMMY.TOKEN.XXXX",
     "ip": "203.0.113.9",
-    "page_url": "https://foundfirst.us/google-check/"
+    "page_url": "https://foundfirst.us/google-business-profile-check/"
   }'
 ```
 
@@ -706,10 +706,12 @@ curl -X POST https://app.foundfirst.us/api/v1/listing-checks \
 | Status | Body | Show the visitor |
 | --- | --- | --- |
 | 403 | `{"error": "not_enabled", "contact": {…}}` | The Busy message |
-| 422 | `{"error": "bot_check_failed"}` | "We couldn't confirm you're a person. Reload the page and try again." |
+| 422 | `{"error": "bot_check_failed"}` or `{"error": "bot_check_failed", "reason": "stale"}` | "We couldn't confirm you're a person. Reload the page and try again." With `reason: stale` (Cloudflare says the token is invalid, expired or already used), first get a fresh token and send the check once more, quietly; show the message only if that fails too. |
 | 422 | `{"message": "…", "errors": {…}}` | Validation, as elsewhere |
 | 429 | `{"error": "too_many_checks"}` | "That's a lot of checks. Try again in an hour." |
-| 503 | `{"error": "busy", "contact": {…}}` | The Busy message: over the budget, Google or Cloudflare not answering, or not set up |
+| 503 | `{"error": "busy", "contact": {…}}` | The Busy message: over the budget, Google not answering, not set up, or Cloudflare not answering after today's checks without it are used up |
+
+When Cloudflare gives no usable answer (no answer, 403, 429 or 5xx after 3 tries), the check still runs without the bot check, up to 15 a day (`foundfirst.listing_check.bot_check_skips_daily`); the per-visitor, daily and monthly limits still apply. A token that can't be real (over 2048 characters, or spaces, quotes, brackets, control or non-ASCII characters) gets `bot_check_failed` without Cloudflare being asked.
 
 ### POST /listing-checks/{uuid}/match
 

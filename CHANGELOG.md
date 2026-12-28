@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.3 (unreleased)
+
+### Google Profile Check: fewer "We couldn't confirm you're a person"
+
+- **A fresh token before every check.** Cloudflare's tokens last 5 minutes and work once. The check now gets a new one when the current one is 4 minutes old, Turnstile marks it expired, or the tab was in the background (or restored from the back/forward cache) since it was issued, as happens when a phone tab is left open.
+- **One quiet retry.** When Growth Hub says the token was invalid, expired or already used (`reason: stale`), the check gets a new token and sends once more before showing the message.
+- Growth Hub's `reason: stale` is passed through to the browser; nothing else from the answer is.
+- Needs Growth Hub with the `reason` field (older Growth Hub: no retry, same as before).
+
 ## 0.12.2 (unreleased)
 
 ### Google Profile Check layout
