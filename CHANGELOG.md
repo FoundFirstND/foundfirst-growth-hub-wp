@@ -1,49 +1,27 @@
 # Changelog
 
-## 0.12.3 (unreleased)
+## 0.12.3 (2026-12-28)
 
-### Google Profile Check: fewer "We couldn't confirm you're a person"
-
-- **A fresh token before every check.** Cloudflare's tokens last 5 minutes and work once. The check now gets a new one when the current one is 4 minutes old, Turnstile marks it expired, or the tab was in the background (or restored from the back/forward cache) since it was issued, as happens when a phone tab is left open.
-- **One quiet retry.** When Growth Hub says the token was invalid, expired or already used (`reason: stale`), the check gets a new token and sends once more before showing the message.
-- Growth Hub's `reason: stale` is passed through to the browser; nothing else from the answer is.
-- Needs Growth Hub with the `reason` field (older Growth Hub: no retry, same as before).
-
-## 0.12.2 (unreleased)
-
-### Google Profile Check layout
-
-- **The report form comes right after the score and checks**, with nothing in between. Heading "Get your full report by email", button "Send my report".
-- **One small line under the form** replaces the two buttons: "Rather talk it through? Text us or email us". Both links work as before (the text is filled in with the business name and score).
-- **After sending**, the form is replaced by the green "It's on the way" message, scrolled into view, with **Text us** and **Email us** buttons below it.
-- **Text us / Email us** is now the label everywhere the buttons show: "taking a break", closed, not found, and without JavaScript. The widget's fields are now "Text us" number and "Email us" address.
-- **New body class `ffgh-has-result`** while a real result shows (a score or a closed listing), removed when a new check starts, so a page can hide a sample result card.
-- **Dark sections:** the gray message box, table lines and borders follow the section's text color; labels on Elementor sites no longer take the kit's (often dark) text color; the inputs keep the theme's text color; buttons without Elementor have an outline.
-
-## 0.12.1 (unreleased)
+The Free Google Profile Check: a visitor scores their Google listing and asks for the full report, which lands in Growth Hub as a lead. (0.12.0 to 0.12.2 were never released; their changes are all here.)
 
 ### Google Profile Check
 
-- **New option: Show text consent box** (widget), `consent_box="yes"` (shortcode). **Off by default.** Off, the report form has no SMS box, the lead is sent with no text consent (`sms_consent: false`, no wording), and the phone field is optional. Turn it on only when the business's approved A2P campaign covers this form, because approved campaigns can't be edited. FoundFirst's approved campaign covers only the Lead Leak Check form's opt-in, so the Google Profile Check collects no text consent for now.
-- The **Text me about my score** button stays: the visitor texts the business first.
-- A report form sent with no wording is now a lead without consent (in 0.12.0 every form had the box, so a missing wording was dropped). A wording that doesn't match its signature is still dropped.
-
-## 0.12.0 (unreleased)
-
-The Free Google Profile Check: a visitor scores their Google listing and asks for the full report, which lands in Growth Hub as a lead.
-
-### Google Profile Check
-
-- **New shortcode `[growthhub_listing_check]` and Elementor widget "Growth Hub Listing Check"** (works with free Elementor). Options: `heading`, `button`, `consent` (the report form's SMS wording), `text_number`, `email` and `class`. Fonts and buttons follow the site, like the email signup form.
+- **New shortcode `[growthhub_listing_check]` and Elementor widget "Growth Hub Listing Check"** (works with free Elementor). Options: `heading`, `button`, `consent` (the report form's SMS wording), `consent_box`, `text_number`, `email` and `class`. Fonts and buttons follow the site, like the email signup form.
 - **New setting: Turnstile site key** (Settings → Growth Hub → Google Profile Check). Until it and the site key are saved, visitors see nothing and admins see a note.
-- **What visitors see:** the business, its score, its checks (rating, reviews, photos, hours, website, category), its position and the top 3 nearby, "Not your business?", and Text me / Email me buttons. Then the report form: name, email, phone (optional) and an unticked SMS box. Plain messages for not found, closed, too many checks, a failed bot check and "taking a break".
-- **New routes:** `POST /wp-json/ffgh/v1/listing-check`, `/listing-check/match` and `/listing-check/report`. They call Growth Hub with the site key (15-second timeout) and answer with `Cache-Control: no-store`. Anything unexpected (Growth Hub down, a bad key, the check turned off) is the "taking a break" message, never an error.
+- **What visitors see:** the business, its score and its checks (rating, reviews, photos, hours, website, category). Right after them, the report form: heading "Get your full report by email", name, email, phone and the button "Send my report". Under the form, one small line: "Rather talk it through? Text us or email us" (the text is filled in with the business name and score). Then its position, the top 3 nearby and "Not your business?". Plain messages for not found, closed, too many checks, a failed bot check and "taking a break".
+- **After sending**, the form is replaced by the green "It's on the way" message, scrolled into view, with **Text us** and **Email us** buttons below it.
+- **Text us / Email us** is the label everywhere the buttons show: "taking a break", closed, not found, and without JavaScript. The widget's fields are "Text us" number and "Email us" address.
+- **Show text consent box** (widget), `consent_box="yes"` (shortcode), **off by default.** Off, the report form has no SMS box, the lead is sent with no text consent (`sms_consent: false`, no wording), and the phone field is optional. Turn it on only when the business's approved A2P campaign covers this form, because approved campaigns can't be edited. FoundFirst's approved campaign covers only the Lead Leak Check form's opt-in, so the Google Profile Check collects no text consent for now. On, the box is unticked and its wording is signed; a wording that doesn't match its signature is dropped.
+- **Fewer "We couldn't confirm you're a person":** Cloudflare's tokens last 5 minutes and work once. The check gets a new one when the current one is 4 minutes old, Turnstile marks it expired, or the tab was in the background (or restored from the back/forward cache) since it was issued, as happens when a phone tab is left open. When Growth Hub says the token was invalid, expired or already used (`reason: stale`), it gets a new token and sends once more, quietly, before showing the message.
+- **New body class `ffgh-has-result`** while a real result shows (a score or a closed listing), removed when a new check starts, so a page can hide a sample result card.
+- **Dark sections:** the gray message box, table lines and borders follow the section's text color; labels on Elementor sites don't take the kit's (often dark) text color; the inputs keep the theme's text color; buttons without Elementor have an outline.
+- **New routes:** `POST /wp-json/ffgh/v1/listing-check`, `/listing-check/match` and `/listing-check/report`. They call Growth Hub with the site key (15-second timeout) and answer with `Cache-Control: no-store`. Anything unexpected (Growth Hub down, a bad key, the check turned off) is the "taking a break" message, never an error. Only Growth Hub's answer fields go through (for a failed bot check, only `reason: stale`).
 - **Nothing kept in WordPress:** Google's data passes straight through. No transients, options or logs.
-- **The report form** goes through the lead queue with `listing_check` and the form name "Google listing check". Its SMS wording is signed; a changed wording or a filled honeypot gets the thank-you and nothing is sent.
+- **The report form** goes through the lead queue with `listing_check` and the form name "Google listing check". A filled honeypot gets the thank-you and nothing is sent.
 - **Loads only where used:** its CSS, JS and Cloudflare Turnstile load only on pages that show it.
 - **Analytics:** `listing_check_run`, `listing_check_contact` (text or email) and `generate_lead` with the form name "Google listing check". No personal data.
-- **Accessible:** labels, keyboard use, and results announced to screen readers. Without JavaScript, the Text me / Email me buttons show (when set on the shortcode or widget).
-- `API.md` synced with Growth Hub (the Google Profile Check section, `listing_check` on `/leads`).
+- **Accessible:** labels, keyboard use, and results announced to screen readers.
+- `API.md` synced with Growth Hub (the Google Profile Check section with `reason: stale`, `listing_check` on `/leads`).
 
 ## 0.11.0 (2026-12-21)
 
