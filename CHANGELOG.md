@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.4 (2026-12-28)
+
+Tighten form checks, and steadier delivery and updates.
+
+- **Google Profile Check and email signup:** tighter form checks, with hourly limits per visitor and per site (filter: `ffgh_submission_limits`). The Google Profile Check's routes exist only while both of its keys are saved. **After updating, clear the site's page cache** so pages load the new script.
+- **Leads first:** leads from the site's forms are sent before Google Profile Check reports and email signups, and are never limited.
+- **Retry failed leads now** also picks up leads that stopped because Growth Hub was too busy.
+- **Extra form fields** send the cleaned value, uploads go as links, and password fields are left out.
+- **Addresses:** the page address is sent only when it's on this site, and the API base URL must be https (except on local sites).
+- **Updates** come only from the zip attached to the latest release. The zip no longer includes the README and changelog; the release notes still show in the update popup.
+
 ## 0.12.3 (2026-12-28)
 
 The Free Google Profile Check: a visitor scores their Google listing and asks for the full report, which lands in Growth Hub as a lead. (0.12.0 to 0.12.2 were never released; their changes are all here.)

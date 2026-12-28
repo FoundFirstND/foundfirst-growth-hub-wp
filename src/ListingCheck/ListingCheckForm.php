@@ -132,7 +132,7 @@ final class ListingCheckForm {
 	public function render( array $atts ): string {
 		$turnstile = Options::turnstile_site_key();
 
-		if ( '' === $turnstile || '' === Options::site_key() ) {
+		if ( ! Options::listing_check_ready() ) {
 			return current_user_can( 'manage_options' )
 				? '<p class="ffgh-listing-check__note">' . esc_html__( 'Google Profile Check: add the Turnstile site key (and the Growth Hub site key) in Settings → Growth Hub. Only admins see this note; visitors see nothing yet.', 'foundfirst-growth-hub' ) . '</p>'
 				: '';

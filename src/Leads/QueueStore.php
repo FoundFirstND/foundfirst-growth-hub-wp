@@ -11,11 +11,18 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Where leads wait between attempts. WpdbQueue in production, an in-memory fake in tests.
+ *
+ * Reports and email signups (QueuedLead::is_form_lead() is false) wait under their own statuses, so
+ * form leads always go first.
  */
 interface QueueStore {
 
 	public const PENDING = 'pending';
 	public const FAILED  = 'failed';
+
+	/** The same two, for reports and email signups. */
+	public const PENDING_OTHER = 'pending_other';
+	public const FAILED_OTHER  = 'failed_other';
 
 	/**
 	 * Add a lead. Returns null if it couldn't be stored.
@@ -28,7 +35,7 @@ interface QueueStore {
 	public function insert( array $payload, int $now, int $next_attempt_at, int $expires_at ): ?QueuedLead;
 
 	/**
-	 * Pending leads whose next attempt is due, oldest first.
+	 * Pending leads whose next attempt is due: form leads first, then the rest, each oldest first.
 	 *
 	 * @param int $now   Current time.
 	 * @param int $limit Max rows.
@@ -46,29 +53,29 @@ interface QueueStore {
 	/**
 	 * Record a failed attempt and when to try again.
 	 *
-	 * @param int    $id              Row id.
-	 * @param int    $attempts        Attempts so far.
-	 * @param int    $next_attempt_at Next try.
-	 * @param int    $http_code       Last HTTP status (0 = transport error).
-	 * @param string $error           Last error.
-	 * @param int    $now             Current time.
+	 * @param QueuedLead $lead            Lead.
+	 * @param int        $attempts        Attempts so far.
+	 * @param int        $next_attempt_at Next try.
+	 * @param int        $http_code       Last HTTP status (0 = transport error).
+	 * @param string     $error           Last error.
+	 * @param int        $now             Current time.
 	 */
-	public function mark_retry( int $id, int $attempts, int $next_attempt_at, int $http_code, string $error, int $now ): void;
+	public function mark_retry( QueuedLead $lead, int $attempts, int $next_attempt_at, int $http_code, string $error, int $now ): void;
 
 	/**
 	 * Stop retrying a lead.
 	 *
-	 * @param int    $id        Row id.
-	 * @param int    $attempts  Attempts so far.
-	 * @param int    $http_code Last HTTP status (0 = transport error).
-	 * @param string $error     Last error.
-	 * @param int    $now       Current time.
+	 * @param QueuedLead $lead      Lead.
+	 * @param int        $attempts  Attempts so far.
+	 * @param int        $http_code Last HTTP status (0 = transport error).
+	 * @param string     $error     Last error.
+	 * @param int        $now       Current time.
 	 */
-	public function mark_failed( int $id, int $attempts, int $http_code, string $error, int $now ): void;
+	public function mark_failed( QueuedLead $lead, int $attempts, int $http_code, string $error, int $now ): void;
 
 	/**
 	 * Put failed leads back in the queue, except ones the API rejected as invalid (422 and other
-	 * 4xx apart from 401), which would fail again. Returns how many were requeued.
+	 * 4xx apart from 401 and 429), which would fail again. Returns how many were requeued.
 	 *
 	 * @param int $now        Current time.
 	 * @param int $expires_at New give-up time.
@@ -83,11 +90,16 @@ interface QueueStore {
 	public function purge_failed( int $before ): void;
 
 	/**
-	 * Number of leads with a status.
+	 * Number of leads with a status, reports and email signups included.
 	 *
 	 * @param string $status PENDING or FAILED.
 	 */
 	public function count( string $status ): int;
+
+	/**
+	 * Number of reports and email signups in the queue, waiting or failed.
+	 */
+	public function count_other(): int;
 
 	/**
 	 * Earliest next_attempt_at of pending leads, or null when none are pending.

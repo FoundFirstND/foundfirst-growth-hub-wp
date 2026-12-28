@@ -307,4 +307,29 @@ final class SignupFormTest extends TestCase {
 		$this->assertStringContainsString( 'role="status" tabindex="-1"', $html );
 		$this->assertStringNotContainsString( 'aria-invalid', $html );
 	}
+
+	public function test_a_visitor_gets_ten_signups_an_hour_then_a_plain_message(): void {
+		$this->http->push( ...array_fill( 0, 11, new Response( 201 ) ) );
+
+		$results = array_map( fn () => $this->form->process( self::post() )['status'], range( 1, 11 ) );
+
+		$this->assertSame( array_merge( array_fill( 0, 10, SignupForm::THANKS ), array( SignupForm::BUSY ) ), $results );
+		$this->assertCount( 10, $this->http->requests );
+
+		$_GET = array(
+			'ffgh_signup' => SignupForm::BUSY,
+			'ffgh_form'   => '1',
+		);
+		$this->assertStringContainsString( 'try again in an hour', ( new SignupForm( new LeadSender( $this->http, $this->queue, new RetryPolicy(), new FailureNotifier( $this->queue ) ) ) )->shortcode( array() ) );
+	}
+
+	public function test_signups_that_ask_again_do_not_count(): void {
+		$this->http->push( new Response( 201 ) );
+		foreach ( range( 1, 20 ) as $ignored ) {
+			$this->form->process( self::post( array( 'ffgh_email' => 'nope' ) ) );
+		}
+
+		$this->assertSame( SignupForm::THANKS, $this->form->process( self::post() )['status'] );
+		$this->assertCount( 1, $this->http->requests );
+	}
 }

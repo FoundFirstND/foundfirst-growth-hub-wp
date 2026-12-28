@@ -77,7 +77,8 @@ Give every form with **Send to Growth Hub** a **Honeypot** field (Elementor Pro,
 3. Timeout, connection error, 429 or 5xx: it's retried by WP-Cron after 1, 5, 15 and 60 minutes, then hourly, for up to 24 hours. Every retry reuses the same body and idempotency key, so Growth Hub never creates duplicates. Retries respect `Retry-After`.
 4. 401 (bad or revoked key), 422 (invalid lead) and other 4xx: never retried (API.md says repeating can't succeed). They're marked failed and shown on the settings page.
 5. If leads are failing, or one has been waiting more than 15 minutes, the site's admin email gets **at most one email a day**.
-6. After fixing the key, **Retry failed leads now** on the settings page re-sends them. Saving a new key does this automatically. Leads rejected as invalid aren't retried. Failed leads are deleted after 30 days.
+6. After fixing the key, **Retry failed leads now** on the settings page re-sends them, along with leads that stopped because Growth Hub was too busy (429). Saving a new key does this automatically. Leads rejected as invalid aren't retried. Failed leads are deleted after 30 days.
+7. Leads from the site's forms are never limited and always go first. Google Profile Check reports and email signups go after them, with up to 100 kept in the queue, and one Growth Hub refuses as invalid isn't kept.
 
 The visitor always sees the form's normal success message, and the form's other actions (email, etc.) always run.
 
@@ -157,12 +158,14 @@ A visitor types a business name and city, sees how that Google listing scores, a
 - **Needs:** the site key, and a **Cloudflare Turnstile site key** in Settings → Growth Hub → Google Profile Check (the public key; the secret lives only in Growth Hub). Until both are saved, visitors see nothing and admins see a note. FoundFirst also turns the check on for the business in Growth Hub; while it's off, visitors see the "taking a break" message with the Text me / Email me buttons.
 - **How it talks:** the browser → `POST /wp-json/ffgh/v1/listing-check` (and `/match` for "Not your business?", `/report` for the report form) → Growth Hub. The site key never reaches the browser. Answers go back with `Cache-Control: no-store`.
 - **Nothing kept in WordPress:** Google's terms don't allow storing its data, so the score and listing details pass straight through: no transients, options or logs.
+- **Follow-up requests:** a check's answer comes with a signed proof that lasts 24 hours. The script sends it back with `/match` and `/report`. After updating the plugin, clear the site's page cache so pages load the new script.
+- **Limits:** 5 reports an hour per visitor and 60 per site; email signups are 10 and 100. Change them with the `ffgh_submission_limits` filter.
 - **The report form** goes through the lead queue (with `listing_check` set to the check), so an outage delays the lead but never loses it. When the SMS box is on, its wording is signed like the email signup form's; a changed wording or a filled honeypot is thanked and nothing is sent.
 - **Loads only where used:** `assets/listing-check.css`, `assets/listing-check.js` and Cloudflare's Turnstile script load only on pages showing the check. Turnstile is usually invisible.
 - **Layout:** the report form ("Get your full report by email", button "Send my report") comes right after the score and checks, with one small line under it: "Rather talk it through? Text us or email us". After sending, the form makes way for the green "It's on the way" message (scrolled into view) with **Text us** and **Email us** buttons. The "taking a break", closed and not-found messages use the same two buttons.
 - **Hide a sample result:** while a real result (a score, or a closed listing) shows, the page's `<body>` has the class `ffgh-has-result`; it's removed when a new check starts. For example: `body.ffgh-has-result .sample-result { display: none; }`.
 - **Without JavaScript** visitors see the Text us / Email us buttons (when the shortcode or widget sets the number or email).
-- **Visitor IP:** Growth Hub limits checks per visitor using `REMOTE_ADDR`. Behind Cloudflare or a proxy, use the `ffgh_visitor_ip` filter.
+- **Visitor IP:** checks, reports and signups are limited per visitor using `REMOTE_ADDR`. Behind Cloudflare or a proxy, use the `ffgh_visitor_ip` filter.
 
 ### Google Analytics events
 
@@ -243,7 +246,7 @@ How it behaves:
 
 ### Updates
 
-The plugin uses [plugin-update-checker](https://github.com/YahnisElsts/plugin-update-checker). WordPress checks this repo's latest GitHub release twice a day and shows the normal "update available" notice. Only the `foundfirst-growth-hub.zip` attached to a release is installed. Git checkouts (the local symlinked copy) never update themselves.
+The plugin uses [plugin-update-checker](https://github.com/YahnisElsts/plugin-update-checker). WordPress checks this repo's latest GitHub release twice a day and shows the normal "update available" notice. Only the `foundfirst-growth-hub.zip` attached to the latest release is installed; without it, no update is offered. The release's notes are the changelog in the update popup. Git checkouts (the local symlinked copy) never update themselves.
 
 ### Uninstall
 
@@ -262,7 +265,7 @@ bin/setup-local.sh
 
 This starts MySQL, creates the `foundfirst_wp` database and installs WordPress in `~/Herd/foundfirst-wp`, served at **http://foundfirst-wp.test** (log in as `admin` / `password`). It also installs Elementor (and Elementor Pro from `local/elementor-pro.zip`) and **symlinks this repo** into `wp-content/plugins/foundfirst-growth-hub`, so code changes show up immediately. Activate your Elementor Pro licence in WP admin.
 
-Point **Settings → Growth Hub** at `https://growth-hub.test` with a key from your local Growth Hub. Herd serves Growth Hub over HTTPS only (`http://` redirects, and the plugin doesn't follow redirects).
+The API base URL must be https, except on a local site. Point **Settings → Growth Hub** at `https://growth-hub.test` with a key from your local Growth Hub. Herd serves Growth Hub over HTTPS only (`http://` redirects, and the plugin doesn't follow redirects).
 
 WordPress checks HTTPS certificates against its own CA bundle, which doesn't know Herd's local CA, so calls would fail with `cURL error 60`. The setup script therefore writes a local-only mu-plugin, `wp-content/mu-plugins/ffgh-local-ca.php`, that adds Herd's CA (from `~/Library/Application Support/Herd/config/valet/CA/`, override with `HERD_CA`) for `growth-hub.test` only. Certificate checks stay on. Run the script again after a WordPress update or if Herd's CA changes, to rebuild the bundle in `wp-content/mu-plugins/ffgh-local/`.
 
@@ -304,13 +307,13 @@ On http://foundfirst-wp.test (and on foundfirst.us before each release), with De
 ## Release checklist
 
 1. Bump the version in **both** places in `foundfirst-growth-hub.php`: the `Version:` header and `FFGH_VERSION`. Use semver: patch for fixes, minor for features.
-2. If the queue table changed, bump `Plugin::DB_VERSION`.
+2. If the queue table (or how it's used) changed, bump `Plugin::DB_VERSION`.
 3. Add a `CHANGELOG.md` entry.
 4. Run `composer test && composer test:js && composer lint`.
 5. Commit: `Release vX.Y.Z`.
 6. `bin/build-zip.sh` builds `dist/foundfirst-growth-hub.zip` from the committed code.
 7. **Install the zip on foundfirst.us first** (Plugins → Add New → Upload, replace current). Submit a real form, check it arrives in Growth Hub, check the email still arrives, check the settings page status and the promo, a page with Google reviews, and a page with the Google Profile Check. Run the Google Analytics manual test above (at least items 1, 3 and 8).
 8. Tag and push: `git tag vX.Y.Z && git push origin main --tags`.
-9. Create the GitHub release from the tag, paste the changelog entry and **attach `dist/foundfirst-growth-hub.zip`** (keep that exact file name):
+9. Create the GitHub release from the tag, paste the changelog entry (it's what the update popup shows; the zip has no README or changelog) and **attach `dist/foundfirst-growth-hub.zip`** (keep that exact file name):
    `gh release create vX.Y.Z dist/foundfirst-growth-hub.zip --title vX.Y.Z --notes-file <notes>`
 10. On a test site, **Dashboard → Updates → Check again** should show the update notice. Then roll out to client sites (or let auto-updates do it).

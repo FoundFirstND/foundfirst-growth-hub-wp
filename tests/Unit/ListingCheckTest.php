@@ -16,7 +16,9 @@ use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\RetryPolicy;
 use FoundFirst\GrowthHub\ListingCheck\ListingCheckEndpoint;
 use FoundFirst\GrowthHub\ListingCheck\ListingCheckForm;
+use FoundFirst\GrowthHub\ListingCheck\Proof;
 use FoundFirst\GrowthHub\Options;
+use FoundFirst\GrowthHub\Plugin;
 use FoundFirst\GrowthHub\Tests\Fakes\FakeHttpClient;
 use FoundFirst\GrowthHub\Tests\Fakes\InMemoryQueue;
 use FoundFirst\GrowthHub\Tests\TestCase;
@@ -26,19 +28,21 @@ final class ListingCheckTest extends TestCase {
 
 	private const UUID     = '9d1c7e7a-3f1e-4c8a-9a51-0b1f3e8c2d11';
 	private const CONSENT  = 'Text me about my Google Profile Check. Reply STOP to opt out.';
+	private const START    = 1_800_000_000;
 	private const SITE_KEY = 'ghk_SECRETsecretSECRET123';
 
 	private FakeHttpClient $http;
 	private InMemoryQueue $queue;
 	private ListingCheckEndpoint $endpoint;
 	private bool $is_admin = false;
+	private int $now       = self::START;
 
 	protected function setUp(): void {
 		parent::setUp();
 
 		$this->http     = new FakeHttpClient();
 		$this->queue    = new InMemoryQueue();
-		$this->endpoint = new ListingCheckEndpoint( $this->http, new LeadSender( $this->http, $this->queue, new RetryPolicy(), new FailureNotifier( $this->queue ) ) );
+		$this->endpoint = new ListingCheckEndpoint( $this->http, new LeadSender( $this->http, $this->queue, new RetryPolicy(), new FailureNotifier( $this->queue ), fn (): int => $this->now ), fn (): int => $this->now );
 
 		Functions\when( 'wp_unslash' )->returnArg();
 		Functions\when( 'sanitize_text_field' )->alias( 'trim' );
@@ -77,6 +81,7 @@ final class ListingCheckTest extends TestCase {
 		return array_merge(
 			array(
 				'uuid'         => self::UUID,
+				'proof'        => Proof::issue( self::UUID, self::START ),
 				'name'         => 'Jane Doe',
 				'email'        => 'jane@example.com',
 				'phone'        => '701-555-0100',
@@ -88,6 +93,85 @@ final class ListingCheckTest extends TestCase {
 			),
 			$overrides
 		);
+	}
+
+	/**
+	 * What the browser sends with "Not your business?".
+	 */
+	private static function check(): array {
+		return array(
+			'uuid'  => self::UUID,
+			'proof' => Proof::issue( self::UUID, self::START ),
+		);
+	}
+
+	// ---- The proof ----
+
+	public function test_only_a_finished_check_comes_with_a_proof(): void {
+		$closed    = array_merge( $this->found(), array( 'status' => 'closed' ) );
+		$not_found = array_merge( $this->found(), array( 'status' => 'not_found' ) );
+		$ask       = array(
+			'name'            => 'A',
+			'city'            => 'B',
+			'turnstile_token' => 'token',
+		);
+		$this->http->push( new Response( 200, array( 'data' => $closed ) ), new Response( 200, array( 'data' => $not_found ) ), new Response( 503, array( 'error' => 'busy' ) ) );
+
+		$this->assertTrue( Proof::is_valid( $this->endpoint->check( $ask )[1]['data']['proof'], self::UUID, self::START ) );
+		$this->assertArrayNotHasKey( 'proof', $this->endpoint->check( $ask )[1]['data'] );
+		$this->assertSame( array( 503, array( 'error' => 'busy' ) ), $this->endpoint->check( $ask ) );
+	}
+
+	#[DataProvider( 'bad_proofs' )]
+	public function test_the_list_and_the_report_need_the_checks_own_current_proof( \Closure $proof, int $later = 0 ): void {
+		$fields    = array( 'proof' => $proof() );
+		$this->now = self::START + $later;
+
+		$this->assertSame( array( 403, array( 'error' => 'expired' ) ), $this->endpoint->match( array_merge( self::check(), $fields ) ) );
+		$this->assertSame( array( 403, array( 'error' => 'expired' ) ), $this->endpoint->report( self::report( $fields ) ) );
+		$this->assertSame( array(), $this->http->requests );
+		$this->assertSame( array(), $this->queue->rows );
+	}
+
+	public static function bad_proofs(): array {
+		return array(
+			'none'          => array( fn () => '' ),
+			'not text'      => array( fn () => array( 'x' ) ),
+			'another check' => array( fn () => Proof::issue( '9d1c7e7a-3f1e-4c8a-9a51-0b1f3e8c2d12', self::START ) ),
+			'later expiry'  => array( fn () => ( self::START + 90000 ) . strstr( Proof::issue( self::UUID, self::START ), '.' ) ),
+			'a day old'     => array( fn () => Proof::issue( self::UUID, self::START ), 86400 ),
+			'trailing line' => array( fn () => Proof::issue( self::UUID, self::START ) . "\n.x" ),
+		);
+	}
+
+	public function test_a_proof_works_for_a_day_without_anything_stored(): void {
+		$this->http->push( new Response( 201 ) );
+		$report           = self::report();
+		$this->transients = array();
+		$this->now        = self::START + 86399;
+
+		$this->assertSame( array( 200, array( 'ok' => true ) ), $this->endpoint->report( $report ) );
+	}
+
+	public function test_the_routes_exist_only_with_both_keys_saved(): void {
+		$routes = array();
+		Functions\when( 'register_rest_route' )->alias(
+			function ( $space, $route ) use ( &$routes ) {
+				$routes[] = $space . $route;
+				return true;
+			}
+		);
+
+		Plugin::register_listing_check();
+		$this->options[ Options::SITE_KEY ] = self::SITE_KEY;
+		Plugin::register_listing_check();
+		$this->options = array( Options::TURNSTILE_KEY => '0x4AAAAAAAtest_Key' );
+		Plugin::register_listing_check();
+		$this->assertSame( array(), $routes );
+
+		$this->keys();
+		Plugin::register_listing_check();
+		$this->assertSame( array( 'ffgh/v1/listing-check', 'ffgh/v1/listing-check/match', 'ffgh/v1/listing-check/report' ), $routes );
 	}
 
 	// ---- The check ----
@@ -104,7 +188,7 @@ final class ListingCheckTest extends TestCase {
 			)
 		);
 
-		$this->assertSame( array( 200, array( 'data' => $this->found() ) ), $answer );
+		$this->assertSame( array( 200, array( 'data' => $this->found() + array( 'proof' => Proof::issue( self::UUID, self::START ) ) ) ), $answer );
 		$this->assertSame( 'POST', $this->http->requests[0]['method'] );
 		$this->assertSame( '/listing-checks', $this->http->requests[0]['path'] );
 		$this->assertSame( 15, $this->http->requests[0]['timeout'] );
@@ -136,7 +220,8 @@ final class ListingCheckTest extends TestCase {
 		$this->assertSame( $options, $this->options );
 	}
 
-	public function test_another_sites_page_address_is_not_sent(): void {
+	#[DataProvider( 'other_sites' )]
+	public function test_another_sites_page_address_is_not_sent( string $url ): void {
 		$this->http->push( new Response( 200, array( 'data' => $this->found() ) ) );
 
 		$this->endpoint->check(
@@ -144,11 +229,23 @@ final class ListingCheckTest extends TestCase {
 				'name'            => 'A',
 				'city'            => 'B',
 				'turnstile_token' => 'token',
-				'page_url'        => 'https://evil.example/',
+				'page_url'        => $url,
 			)
 		);
 
 		$this->assertArrayNotHasKey( 'page_url', $this->http->requests[0]['body'] );
+	}
+
+	public static function other_sites(): array {
+		return array(
+			'another host'   => array( 'https://other.example/' ),
+			'a longer host'  => array( 'https://example.test.other.example/' ),
+			'a subdomain'    => array( 'https://www.example.test/' ),
+			'a user name'    => array( 'https://example.test@other.example/' ),
+			'another port'   => array( 'https://example.test:8443/' ),
+			'not a web page' => array( 'ftp://example.test/' ),
+			'not an address' => array( 'example.test' ),
+		);
 	}
 
 	public function test_a_bot_or_a_missing_field_never_reaches_growth_hub(): void {
@@ -315,16 +412,27 @@ final class ListingCheckTest extends TestCase {
 		);
 		$this->http->push( new Response( 200, array( 'data' => $list ) ), new Response( 200, array( 'data' => $this->found() ) ) );
 
-		$this->assertSame( array( 200, array( 'data' => $list ) ), $this->endpoint->match( array( 'uuid' => strtoupper( self::UUID ) ) ) );
+		$proof      = Proof::issue( self::UUID, self::START );
+		$this->now += 3600;
+
 		$this->assertSame(
-			200,
+			array( 200, array( 'data' => $list + array( 'proof' => $proof ) ) ),
 			$this->endpoint->match(
 				array(
-					'uuid'     => self::UUID,
-					'place_id' => 'ChIJ_abc-123',
+					'uuid'  => strtoupper( self::UUID ),
+					'proof' => $proof,
 				)
-			)[0]
+			)
 		);
+		$picked = $this->endpoint->match(
+			array(
+				'uuid'     => self::UUID,
+				'proof'    => $proof,
+				'place_id' => 'ChIJ_abc-123',
+			)
+		);
+		$this->assertSame( 200, $picked[0] );
+		$this->assertSame( $proof, $picked[1]['data']['proof'], 'The same proof, not a longer one.' );
 
 		$this->assertSame( '/listing-checks/' . self::UUID . '/match', $this->http->requests[0]['path'] );
 		$this->assertSame( array(), $this->http->requests[0]['body'] );
@@ -345,15 +453,10 @@ final class ListingCheckTest extends TestCase {
 		$this->assertSame( array(), $this->http->requests );
 
 		$this->http->push( new Response( 429, array( 'error' => 'too_many_tries' ) ), new Response( 422, array( 'error' => 'not_offered' ) ) );
-		$this->assertSame( array( 429, array( 'error' => 'too_many_tries' ) ), $this->endpoint->match( array( 'uuid' => self::UUID ) ) );
+		$this->assertSame( array( 429, array( 'error' => 'too_many_tries' ) ), $this->endpoint->match( self::check() ) );
 		$this->assertSame(
 			array( 422, array( 'error' => 'not_offered' ) ),
-			$this->endpoint->match(
-				array(
-					'uuid'     => self::UUID,
-					'place_id' => 'ChIJx',
-				)
-			)
+			$this->endpoint->match( self::check() + array( 'place_id' => 'ChIJx' ) )
 		);
 	}
 
@@ -424,6 +527,33 @@ final class ListingCheckTest extends TestCase {
 		$this->assertSame( array( 422, array( 'error' => 'invalid' ) ), $this->endpoint->report( self::report( array( 'email' => 'not-an-email' ) ) ) );
 		$this->assertSame( 422, $this->endpoint->report( self::report( array( 'uuid' => 'nope' ) ) )[0] );
 		$this->assertSame( array(), $this->http->requests );
+	}
+
+	public function test_a_visitor_gets_five_reports_an_hour_and_a_site_sixty(): void {
+		$this->http->push( ...array_fill( 0, 200, new Response( 201 ) ) );
+		$send = function ( string $ip ): int {
+			$_SERVER['REMOTE_ADDR'] = $ip;
+			return $this->endpoint->report( self::report() )[0];
+		};
+
+		$this->assertSame( array( 200, 200, 200, 200, 200, 429 ), array_map( fn () => $send( '203.0.113.9' ), range( 1, 6 ) ) );
+		$this->assertSame( array( 429, array( 'error' => 'too_many_reports' ) ), $this->endpoint->report( self::report() ) );
+
+		$answers = array_map( fn ( $i ) => $send( '198.51.100.' . $i ), range( 1, 60 ) );
+		$this->assertSame( 55, count( array_keys( $answers, 200, true ) ) );
+		$this->assertSame( 429, end( $answers ) );
+
+		$this->now += 3600;
+		$this->assertSame( 200, $send( '203.0.113.9' ) );
+	}
+
+	public function test_a_report_growth_hub_refuses_is_not_kept_and_the_visitor_can_try_again(): void {
+		$this->options['admin_email'] = 'owner@example.test';
+		$this->http->push( new Response( 422, array( 'message' => 'No.' ) ) );
+
+		$this->assertSame( array( 503, array( 'error' => 'busy' ) ), $this->endpoint->report( self::report() ) );
+		$this->assertSame( array(), $this->queue->rows );
+		$this->assertSame( array(), $this->mails );
 	}
 
 	public function test_with_growth_hub_down_the_report_lead_waits_in_the_queue(): void {

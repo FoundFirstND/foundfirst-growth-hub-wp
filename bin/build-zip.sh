@@ -28,7 +28,7 @@ git archive HEAD | tar -x -C "$build/$SLUG"
 (
 	cd "$build/$SLUG"
 	composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --quiet
-	rm -rf tests bin local .gitignore .gitattributes phpcs.xml.dist phpunit.xml.dist composer.json composer.lock CLAUDE.md API.md
+	rm -rf tests bin local .gitignore .gitattributes phpcs.xml.dist phpunit.xml.dist composer.json composer.lock CLAUDE.md API.md README.md CHANGELOG.md
 )
 
 mkdir -p dist

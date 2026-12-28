@@ -36,12 +36,18 @@ final class Options {
 	public const DEFAULT_BASE_URL = 'https://app.foundfirst.us';
 
 	/**
-	 * API base URL without trailing slash, e.g. https://app.foundfirst.us.
+	 * API base URL without trailing slash, e.g. https://app.foundfirst.us. Always https, except on a
+	 * local site.
 	 */
 	public static function base_url(): string {
 		$url = (string) get_option( self::BASE_URL, '' );
 
-		return untrailingslashit( '' !== $url ? $url : self::DEFAULT_BASE_URL );
+		$url = '' !== $url ? $url : self::DEFAULT_BASE_URL;
+		if ( ! SiteUrl::is_local() ) {
+			$url = (string) preg_replace( '#^http://#i', 'https://', $url );
+		}
+
+		return untrailingslashit( $url );
 	}
 
 	/**
@@ -88,6 +94,13 @@ final class Options {
 	 */
 	public static function turnstile_site_key(): string {
 		return (string) get_option( self::TURNSTILE_KEY, '' );
+	}
+
+	/**
+	 * Whether the Google Profile Check can run: both its Turnstile key and the site key are saved.
+	 */
+	public static function listing_check_ready(): bool {
+		return '' !== self::turnstile_site_key() && '' !== self::site_key();
 	}
 
 	/**
