@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.4 (unreleased)
+## 0.12.4 (2026-12-28)
 
 Tighten form checks, and steadier delivery and updates.
 
