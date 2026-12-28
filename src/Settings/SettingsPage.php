@@ -19,6 +19,7 @@ use FoundFirst\GrowthHub\Products\ProductSync;
 use FoundFirst\GrowthHub\Promo\PromoService;
 use FoundFirst\GrowthHub\Reporting\SiteReporter;
 use FoundFirst\GrowthHub\Reviews\ReviewsService;
+use FoundFirst\GrowthHub\SiteUrl;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -38,6 +39,13 @@ final class SettingsPage {
 
 	/** A Cloudflare Turnstile site key, e.g. 0x4AAAAAAA... (test keys start with 1x, 2x or 3x). */
 	private const TURNSTILE_REGEX = '/^[0-9]x[A-Za-z0-9_-]{8,100}$/';
+
+	/**
+	 * Errors in this request, for one combined notice.
+	 *
+	 * @var string[]
+	 */
+	private array $errors = array();
 
 	/**
 	 * Register admin hooks.
@@ -85,15 +93,13 @@ final class SettingsPage {
 		$this->require_capability();
 		check_admin_referer( self::SAVE );
 
-		$url = isset( $_POST['ffgh_base_url'] ) ? esc_url_raw( trim( wp_unslash( (string) $_POST['ffgh_base_url'] ) ), array( 'http', 'https' ) ) : '';
-		if ( '' === $url ) {
-			$url = Options::DEFAULT_BASE_URL;
-		}
-		$url = untrailingslashit( preg_replace( '#/api/v1/?$#', '', $url ) );
+		$url = self::clean_base_url( isset( $_POST['ffgh_base_url'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['ffgh_base_url'] ) ) : '' );
 
 		$old_url = Options::base_url();
 		$old_key = Options::site_key();
-		Options::set( Options::BASE_URL, $url );
+		if ( null !== $url ) {
+			Options::set( Options::BASE_URL, $url );
+		}
 		Options::set( Options::PROMO_IMAGE, empty( $_POST['ffgh_show_promo_image'] ) ? '0' : '1' );
 		Options::set( Options::ANALYTICS, empty( $_POST['ffgh_analytics_events'] ) ? '0' : '1' );
 		Options::set( Options::REPORT_NAMES, empty( $_POST['ffgh_report_plugin_names'] ) ? '0' : '1' );
@@ -114,6 +120,10 @@ final class SettingsPage {
 			$this->notice( 'success', __( 'Settings saved.', 'foundfirst-growth-hub' ) );
 		}
 
+		if ( null === $url ) {
+			$this->notice( 'error', __( 'The API base URL must start with https://. It was not changed.', 'foundfirst-growth-hub' ) );
+		}
+
 		$this->save_turnstile_key();
 		$this->save_products();
 
@@ -129,6 +139,31 @@ final class SettingsPage {
 		}
 
 		$this->back();
+	}
+
+	/**
+	 * The API base URL to save for what was typed: the default when blank, or null when it can't be
+	 * used (only https addresses can, except on a local site).
+	 *
+	 * @param string $typed As typed.
+	 */
+	public static function clean_base_url( string $typed ): ?string {
+		$typed = trim( $typed );
+		if ( '' === $typed ) {
+			return Options::DEFAULT_BASE_URL;
+		}
+		if ( ! str_contains( $typed, '://' ) ) {
+			$typed = 'https://' . $typed;
+		}
+
+		$url    = esc_url_raw( $typed, array( 'http', 'https' ) );
+		$parts  = wp_parse_url( $url );
+		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
+		if ( empty( $parts['host'] ) || ( 'https' !== $scheme && ! ( 'http' === $scheme && SiteUrl::is_local() ) ) ) {
+			return null;
+		}
+
+		return untrailingslashit( (string) preg_replace( '#/api/v1/?$#', '', $url ) );
 	}
 
 	/**
@@ -300,7 +335,7 @@ final class SettingsPage {
 						<td>
 							<label><input type="checkbox" name="ffgh_analytics_events" value="1" <?php checked( Options::analytics_enabled() ); ?>> <?php esc_html_e( 'Send call clicks and form leads to Google Analytics', 'foundfirst-growth-hub' ); ?></label>
 							<p class="description"><?php esc_html_e( 'Sends a click_to_call event when a visitor taps a phone link, and a generate_lead event when a form with Send to Growth Hub is submitted. Phone numbers, names, emails and messages are never sent.', 'foundfirst-growth-hub' ); ?></p>
-							<p class="description"><?php esc_html_e( 'Sites using gtag.js (Site Kit or a theme setting): nothing to set up. Sites using Google Tag Manager: the events go to the data layer only, so add one GA4 Event tag (Custom Event trigger click_to_call|generate_lead as regex, event name {{Event}}, parameters link_location, form_name and page_path). See "GTM sites: one-time setup" in the plugin README. In GA4, mark click_to_call and generate_lead as key events.', 'foundfirst-growth-hub' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Sites using gtag.js (Site Kit or a theme setting): nothing to set up. Sites using Google Tag Manager: the events go to the data layer only, so add one GA4 Event tag (Custom Event trigger click_to_call|generate_lead as regex, event name {{Event}}, parameters link_location, form_name and page_path). See "GTM sites: one-time setup" in the plugin\'s README on GitHub. In GA4, mark click_to_call and generate_lead as key events.', 'foundfirst-growth-hub' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -411,7 +446,7 @@ final class SettingsPage {
 					<input type="hidden" name="action" value="<?php echo esc_attr( self::RETRY ); ?>">
 					<?php wp_nonce_field( self::RETRY ); ?>
 					<?php submit_button( __( 'Retry failed leads now', 'foundfirst-growth-hub' ), 'secondary', 'submit', false ); ?>
-					<p class="description"><?php esc_html_e( 'Use this after fixing the site key or URL. Leads Growth Hub rejected as invalid (for example, no email or phone) are not retried. Failed leads are deleted after 30 days.', 'foundfirst-growth-hub' ); ?></p>
+					<p class="description"><?php esc_html_e( 'Use this after fixing the site key or URL, or after Growth Hub was too busy. Leads Growth Hub rejected as invalid (for example, no email or phone) are not retried. Failed leads are deleted after 30 days.', 'foundfirst-growth-hub' ); ?></p>
 				</form>
 			<?php endif; ?>
 		</div>
@@ -535,12 +570,17 @@ final class SettingsPage {
 	}
 
 	/**
-	 * Store a one-time notice for the current user.
+	 * Store a one-time notice for the current user. Several errors in one save are shown together.
 	 *
 	 * @param string $type    success, warning or error.
 	 * @param string $message Message (never include the site key).
 	 */
 	private function notice( string $type, string $message ): void {
+		if ( 'error' === $type ) {
+			$this->errors[] = $message;
+			$message        = implode( ' ', $this->errors );
+		}
+
 		set_transient(
 			self::NOTICE . get_current_user_id(),
 			array(

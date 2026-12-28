@@ -308,4 +308,86 @@ final class LeadSenderTest extends TestCase {
 
 		$this->assertSame( '/leads', $this->http->requests[1]['path'] );
 	}
+
+	private function report( string $key ): array {
+		return $this->payload( $key ) + array( 'listing_check' => '9d1c7e7a-3f1e-4c8a-9a51-0b1f3e8c2d11' );
+	}
+
+	public function test_form_leads_go_before_reports_and_signups_even_when_they_came_later(): void {
+		$this->http->push( ...array_fill( 0, 14, Response::transport_error( 'down' ) ) );
+		foreach ( range( 1, 6 ) as $i ) {
+			$this->sender->submit( $this->report( "report-{$i}" ) );
+			$this->sender->submit( $this->payload( "signup-{$i}" ), '/subscribers' );
+		}
+		$this->now += 30;
+		$this->sender->submit( $this->payload( 'lead-1' ) );
+		$this->sender->submit( $this->payload( 'lead-2' ) );
+
+		$this->http->requests = array();
+		$this->http->push( ...array_fill( 0, 10, $this->created() ) );
+		$this->now += 600;
+		$this->sender->process_queue();
+
+		$keys = array_map( fn ( $request ) => $request['body']['idempotency_key'], $this->http->requests );
+		$this->assertCount( 10, $keys );
+		$this->assertSame( array( 'lead-1', 'lead-2', 'report-1', 'signup-1' ), array_slice( $keys, 0, 4 ) );
+	}
+
+	public function test_reports_and_signups_have_limited_room_in_the_queue_and_form_leads_do_not(): void {
+		$this->http->push( ...array_fill( 0, 400, Response::transport_error( 'down' ) ) );
+
+		$kept = array();
+		foreach ( range( 1, 120 ) as $i ) {
+			$kept[] = 0 === $i % 2 ? $this->sender->submit( $this->report( "r{$i}" ) ) : $this->sender->submit( $this->payload( "s{$i}" ), '/subscribers' );
+		}
+		$this->assertSame( 100, $this->queue->count_other() );
+		$this->assertCount( 100, array_filter( $kept ) );
+
+		foreach ( range( 1, 150 ) as $i ) {
+			$this->assertTrue( $this->sender->submit( $this->payload( "lead-{$i}" ) ) );
+		}
+		$this->assertSame( 250, $this->queue->count( QueueStore::PENDING ) );
+	}
+
+	public function test_with_no_room_left_a_report_is_still_sent(): void {
+		$this->http->push( ...array_fill( 0, 100, Response::transport_error( 'down' ) ) );
+		foreach ( range( 1, 100 ) as $i ) {
+			$this->sender->submit( $this->report( "r{$i}" ) );
+		}
+		$this->http->push( $this->created() );
+
+		$this->assertTrue( $this->sender->submit( $this->report( 'last' ) ) );
+		$this->assertSame( 100, $this->queue->count_other() );
+	}
+
+	public function test_a_signup_can_wait_for_the_next_run_but_a_form_lead_never_does(): void {
+		$this->http->push( $this->created() );
+
+		$this->assertTrue( $this->sender->submit( $this->payload( 'signup' ), '/subscribers', false ) );
+		$this->assertSame( array(), $this->http->requests );
+		$this->assertSame( array( array( self::START + 60, LeadSender::PROCESS_HOOK ) ), $this->scheduled );
+
+		$this->sender->submit( $this->payload( 'lead' ), '/leads', false );
+		$this->assertSame( 'lead', $this->http->requests[0]['body']['idempotency_key'] );
+	}
+
+	public function test_retry_failed_also_picks_up_leads_that_stopped_on_a_429(): void {
+		$this->http->push( new Response( 429 ), new Response( 429 ), new Response( 429 ), new Response( 429 ) );
+		$this->sender->submit( $this->payload( 'lead' ) );
+		$this->sender->submit( $this->payload( 'signup' ), '/subscribers' );
+		$this->now += RetryPolicy::GIVE_UP_AFTER;
+		$this->sender->process_queue();
+		$this->assertSame( 2, $this->queue->count( QueueStore::FAILED ) );
+
+		$this->assertSame( 2, $this->sender->retry_failed() );
+		$this->assertSame( array( QueueStore::PENDING, QueueStore::PENDING_OTHER ), array_column( $this->queue->rows, 'status' ) );
+	}
+
+	public function test_an_extra_field_named_like_a_report_is_still_a_form_lead(): void {
+		$this->http->push( Response::transport_error( 'down' ) );
+
+		$this->sender->submit( $this->payload() + array( 'fields' => array( 'listing_check' => 'x' ) ) );
+
+		$this->assertSame( 0, $this->queue->count_other() );
+	}
 }

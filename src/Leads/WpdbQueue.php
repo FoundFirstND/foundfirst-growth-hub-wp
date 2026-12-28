@@ -19,6 +19,12 @@ final class WpdbQueue implements QueueStore {
 
 	public const TABLE = 'ffgh_lead_queue';
 
+	/** Each status and its twin for reports and email signups. */
+	private const OTHER = array(
+		self::PENDING => self::PENDING_OTHER,
+		self::FAILED  => self::FAILED_OTHER,
+	);
+
 	/**
 	 * Full table name.
 	 */
@@ -61,6 +67,33 @@ final class WpdbQueue implements QueueStore {
 	}
 
 	/**
+	 * Give reports and email signups queued by an earlier version their own statuses. Leads keep
+	 * everything else: body, attempts and times.
+	 */
+	public static function sort_by_kind(): void {
+		global $wpdb;
+
+		$table = self::table();
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, payload, status FROM {$table} WHERE status IN ( %s, %s ) AND ( payload LIKE %s OR payload LIKE %s ) LIMIT 2000",
+				self::PENDING,
+				self::FAILED,
+				'%' . $wpdb->esc_like( '"' . LeadSender::PATH_KEY . '"' ) . '%',
+				'%' . $wpdb->esc_like( '"listing_check"' ) . '%'
+			),
+			ARRAY_A
+		);
+
+		foreach ( (array) $rows as $row ) {
+			$payload = json_decode( (string) $row['payload'], true );
+			if ( is_array( $payload ) && ! QueuedLead::holds_form_lead( $payload ) ) {
+				$wpdb->update( $table, array( 'status' => self::OTHER[ $row['status'] ] ), array( 'id' => (int) $row['id'] ), array( '%s' ), array( '%d' ) );
+			}
+		}
+	}
+
+	/**
 	 * Add a lead.
 	 *
 	 * @param array $payload         POST /leads body.
@@ -81,7 +114,7 @@ final class WpdbQueue implements QueueStore {
 			array(
 				'idempotency_key' => (string) ( $payload['idempotency_key'] ?? '' ),
 				'payload'         => $json,
-				'status'          => self::PENDING,
+				'status'          => QueuedLead::holds_form_lead( $payload ) ? self::PENDING : self::PENDING_OTHER,
 				'attempts'        => 0,
 				'created_at'      => $now,
 				'next_attempt_at' => $next_attempt_at,
@@ -99,13 +132,29 @@ final class WpdbQueue implements QueueStore {
 	}
 
 	/**
-	 * Pending leads whose next attempt is due, oldest first.
+	 * Pending leads whose next attempt is due: form leads first, then the rest, each oldest first.
 	 *
 	 * @param int $now   Current time.
 	 * @param int $limit Max rows.
 	 * @return QueuedLead[]
 	 */
 	public function due( int $now, int $limit ): array {
+		$leads = $this->due_with( self::PENDING, $now, $limit );
+
+		return count( $leads ) < $limit
+			? array_merge( $leads, $this->due_with( self::PENDING_OTHER, $now, $limit - count( $leads ) ) )
+			: $leads;
+	}
+
+	/**
+	 * Leads with a status whose next attempt is due, oldest first.
+	 *
+	 * @param string $status PENDING or PENDING_OTHER.
+	 * @param int    $now    Current time.
+	 * @param int    $limit  Max rows.
+	 * @return QueuedLead[]
+	 */
+	private function due_with( string $status, int $now, int $limit ): array {
 		global $wpdb;
 
 		$table = self::table();
@@ -113,7 +162,7 @@ final class WpdbQueue implements QueueStore {
 			$wpdb->prepare(
 				"SELECT id, payload, attempts, created_at, expires_at, status FROM {$table}
 				WHERE status = %s AND next_attempt_at <= %d ORDER BY next_attempt_at ASC, id ASC LIMIT %d",
-				self::PENDING,
+				$status,
 				$now,
 				$limit
 			),
@@ -125,7 +174,7 @@ final class WpdbQueue implements QueueStore {
 			$payload = json_decode( (string) $row['payload'], true );
 			if ( ! is_array( $payload ) ) {
 				// Unreadable row: park it as failed so it doesn't block the queue.
-				$this->mark_failed( (int) $row['id'], (int) $row['attempts'], 0, 'Stored lead data is unreadable.', $now );
+				$this->update( (int) $row['id'], self::FAILED, (int) $row['attempts'], 0, 0, 'Stored lead data is unreadable.', $now );
 				continue;
 			}
 
@@ -156,28 +205,28 @@ final class WpdbQueue implements QueueStore {
 	/**
 	 * Record a failed attempt and when to try again.
 	 *
-	 * @param int    $id              Row id.
-	 * @param int    $attempts        Attempts so far.
-	 * @param int    $next_attempt_at Next try.
-	 * @param int    $http_code       Last HTTP status.
-	 * @param string $error           Last error.
-	 * @param int    $now             Current time.
+	 * @param QueuedLead $lead            Lead.
+	 * @param int        $attempts        Attempts so far.
+	 * @param int        $next_attempt_at Next try.
+	 * @param int        $http_code       Last HTTP status.
+	 * @param string     $error           Last error.
+	 * @param int        $now             Current time.
 	 */
-	public function mark_retry( int $id, int $attempts, int $next_attempt_at, int $http_code, string $error, int $now ): void {
-		$this->update( $id, self::PENDING, $attempts, $next_attempt_at, $http_code, $error, $now );
+	public function mark_retry( QueuedLead $lead, int $attempts, int $next_attempt_at, int $http_code, string $error, int $now ): void {
+		$this->update( $lead->id, $lead->is_form_lead() ? self::PENDING : self::PENDING_OTHER, $attempts, $next_attempt_at, $http_code, $error, $now );
 	}
 
 	/**
 	 * Stop retrying a lead.
 	 *
-	 * @param int    $id        Row id.
-	 * @param int    $attempts  Attempts so far.
-	 * @param int    $http_code Last HTTP status.
-	 * @param string $error     Last error.
-	 * @param int    $now       Current time.
+	 * @param QueuedLead $lead      Lead.
+	 * @param int        $attempts  Attempts so far.
+	 * @param int        $http_code Last HTTP status.
+	 * @param string     $error     Last error.
+	 * @param int        $now       Current time.
 	 */
-	public function mark_failed( int $id, int $attempts, int $http_code, string $error, int $now ): void {
-		$this->update( $id, self::FAILED, $attempts, 0, $http_code, $error, $now );
+	public function mark_failed( QueuedLead $lead, int $attempts, int $http_code, string $error, int $now ): void {
+		$this->update( $lead->id, $lead->is_form_lead() ? self::FAILED : self::FAILED_OTHER, $attempts, 0, $http_code, $error, $now );
 	}
 
 	/**
@@ -193,13 +242,16 @@ final class WpdbQueue implements QueueStore {
 
 		return (int) $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$table} SET status = %s, attempts = 0, next_attempt_at = %d, expires_at = %d, updated_at = %d
-				WHERE status = %s AND ( last_http_code = 401 OR last_http_code < 400 OR last_http_code >= 500 )",
+				"UPDATE {$table} SET status = IF( status = %s, %s, %s ), attempts = 0, next_attempt_at = %d, expires_at = %d, updated_at = %d
+				WHERE status IN ( %s, %s ) AND ( last_http_code IN ( 401, 429 ) OR last_http_code < 400 OR last_http_code >= 500 )",
+				self::FAILED_OTHER,
+				self::PENDING_OTHER,
 				self::PENDING,
 				$now,
 				$expires_at,
 				$now,
-				self::FAILED
+				self::FAILED,
+				self::FAILED_OTHER
 			)
 		);
 	}
@@ -214,12 +266,12 @@ final class WpdbQueue implements QueueStore {
 
 		$table = self::table();
 		$wpdb->query(
-			$wpdb->prepare( "DELETE FROM {$table} WHERE status = %s AND updated_at < %d", self::FAILED, $before )
+			$wpdb->prepare( "DELETE FROM {$table} WHERE status IN ( %s, %s ) AND updated_at < %d", self::FAILED, self::FAILED_OTHER, $before )
 		);
 	}
 
 	/**
-	 * Number of leads with a status.
+	 * Number of leads with a status, reports and email signups included.
 	 *
 	 * @param string $status PENDING or FAILED.
 	 */
@@ -228,7 +280,18 @@ final class WpdbQueue implements QueueStore {
 
 		$table = self::table();
 
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = %s", $status ) );
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status IN ( %s, %s )", $status, self::OTHER[ $status ] ) );
+	}
+
+	/**
+	 * Number of reports and email signups in the queue, waiting or failed.
+	 */
+	public function count_other(): int {
+		global $wpdb;
+
+		$table = self::table();
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status IN ( %s, %s )", self::PENDING_OTHER, self::FAILED_OTHER ) );
 	}
 
 	/**
@@ -238,7 +301,7 @@ final class WpdbQueue implements QueueStore {
 		global $wpdb;
 
 		$table = self::table();
-		$value = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(next_attempt_at) FROM {$table} WHERE status = %s", self::PENDING ) );
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(next_attempt_at) FROM {$table} WHERE status IN ( %s, %s )", self::PENDING, self::PENDING_OTHER ) );
 
 		return null === $value ? null : (int) $value;
 	}
@@ -250,7 +313,7 @@ final class WpdbQueue implements QueueStore {
 		global $wpdb;
 
 		$table = self::table();
-		$value = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(created_at) FROM {$table} WHERE status = %s", self::PENDING ) );
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(created_at) FROM {$table} WHERE status IN ( %s, %s )", self::PENDING, self::PENDING_OTHER ) );
 
 		return null === $value ? null : (int) $value;
 	}

@@ -7,19 +7,25 @@
 
 namespace FoundFirst\GrowthHub\ListingCheck;
 
+use Closure;
 use FoundFirst\GrowthHub\Api\HttpClient;
 use FoundFirst\GrowthHub\Api\Response;
 use FoundFirst\GrowthHub\Leads\LeadPayload;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\Status;
+use FoundFirst\GrowthHub\Leads\SubmissionLimits;
 use FoundFirst\GrowthHub\Leads\VisitorIp;
+use FoundFirst\GrowthHub\SiteUrl;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * POST /wp-json/ffgh/v1/listing-check         name, city, turnstile_token → Growth Hub's check
- * POST /wp-json/ffgh/v1/listing-check/match   uuid, place_id (optional) → "Not your business?"
- * POST /wp-json/ffgh/v1/listing-check/report  the report form → the lead queue (POST /leads)
+ * POST /wp-json/ffgh/v1/listing-check/match   uuid, proof, place_id (optional) → "Not your business?"
+ * POST /wp-json/ffgh/v1/listing-check/report  uuid, proof, the report form → the lead queue (POST /leads)
+ *
+ * A check's answer carries a proof (see Proof), which the browser sends back with the other two.
+ * An expired one answers 403 "expired": run the check again.
  *
  * The site key stays on the server. Google's answers pass straight through to the browser with
  * Cache-Control: no-store: nothing is kept in WordPress (no transients, options or logs), because
@@ -27,7 +33,8 @@ defined( 'ABSPATH' ) || exit;
  * unexpected (Growth Hub down, a bad key) is the Busy message, never an error page.
  *
  * Public routes, no nonce: pages are cached longer than a nonce lives. Growth Hub checks the
- * Turnstile token and limits each visitor and site; the report form's consent wording is signed.
+ * Turnstile token and limits each visitor and site; the report form has its own limits
+ * (SubmissionLimits) and its consent wording is signed.
  */
 final class ListingCheckEndpoint {
 
@@ -43,19 +50,37 @@ final class ListingCheckEndpoint {
 	/** The hidden field people never see; bots fill it in. */
 	public const HONEYPOT = 'website';
 
-	private const UUID     = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
+	private const UUID     = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 	private const PLACE_ID = '/^[A-Za-z0-9_-]{1,300}$/';
 
 	/** Error codes passed on to the browser as they are; any other answer is "busy". */
 	private const KNOWN_ERRORS = array( 'bot_check_failed', 'too_many_checks', 'too_many_tries', 'not_found', 'not_offered', 'busy' );
 
 	/**
+	 * Current time source.
+	 *
+	 * @var Closure(): int
+	 */
+	private Closure $clock;
+
+	/**
+	 * The report form's limits.
+	 *
+	 * @var SubmissionLimits
+	 */
+	private SubmissionLimits $limits;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param HttpClient $http   Growth Hub client.
-	 * @param LeadSender $sender Queues the report form's lead.
+	 * @param HttpClient   $http   Growth Hub client.
+	 * @param LeadSender   $sender Queues the report form's lead.
+	 * @param Closure|null $clock  Returns the current Unix time (tests).
 	 */
-	public function __construct( private HttpClient $http, private LeadSender $sender ) {}
+	public function __construct( private HttpClient $http, private LeadSender $sender, ?Closure $clock = null ) {
+		$this->clock  = $clock ?? static fn (): int => time();
+		$this->limits = new SubmissionLimits( $this->clock );
+	}
 
 	/**
 	 * The check route's URL, for the form's markup.
@@ -128,7 +153,13 @@ final class ListingCheckEndpoint {
 				$body['page_url'] = $page;
 			}
 
-			return self::relay( $this->http->request( 'POST', '/listing-checks', $body, self::TIMEOUT ) );
+			$answer = self::relay( $this->http->request( 'POST', '/listing-checks', $body, self::TIMEOUT ) );
+			$uuid   = self::uuid( $answer[1]['data'] ?? array() );
+			if ( '' !== $uuid && in_array( $answer[1]['data']['status'] ?? '', array( 'found', 'closed' ), true ) ) {
+				$answer[1]['data']['proof'] = Proof::issue( $uuid, ( $this->clock )() );
+			}
+
+			return $answer;
 		} catch ( \Throwable $e ) {
 			unset( $e );
 			return self::busy();
@@ -136,23 +167,33 @@ final class ListingCheckEndpoint {
 	}
 
 	/**
-	 * "Not your business?": the list of other listings, or the one picked from it.
+	 * "Not your business?": the list of other listings, or the one picked from it. It's still the same
+	 * check, so the answer carries the same proof.
 	 *
 	 * @param array $params Request fields.
 	 * @return array{0: int, 1: array}
 	 */
 	public function match( array $params ): array {
 		try {
-			$uuid  = self::field( $params, 'uuid' );
+			$uuid  = self::uuid( $params );
 			$place = self::field( $params, 'place_id' );
 
-			if ( 1 !== preg_match( self::UUID, $uuid ) || ( '' !== $place && 1 !== preg_match( self::PLACE_ID, $place ) ) ) {
+			$proof = self::field( $params, 'proof' );
+
+			if ( '' === $uuid || ( '' !== $place && 1 !== preg_match( self::PLACE_ID, $place ) ) ) {
 				return array( 422, array( 'error' => 'invalid' ) );
 			}
+			if ( ! Proof::is_valid( $proof, $uuid, ( $this->clock )() ) ) {
+				return array( 403, array( 'error' => 'expired' ) );
+			}
 
-			$body = '' !== $place ? array( 'place_id' => $place ) : array();
+			$body   = '' !== $place ? array( 'place_id' => $place ) : array();
+			$answer = self::relay( $this->http->request( 'POST', '/listing-checks/' . $uuid . '/match', $body, self::TIMEOUT ) );
+			if ( self::uuid( $answer[1]['data'] ?? array() ) === $uuid ) {
+				$answer[1]['data']['proof'] = $proof;
+			}
 
-			return self::relay( $this->http->request( 'POST', '/listing-checks/' . strtolower( $uuid ) . '/match', $body, self::TIMEOUT ) );
+			return $answer;
 		} catch ( \Throwable $e ) {
 			unset( $e );
 			return self::busy();
@@ -163,7 +204,7 @@ final class ListingCheckEndpoint {
 	 * The report form: queue the lead (an outage delays it, never loses it). A bot (honeypot) or
 	 * a form whose consent wording doesn't match its signature gets the same "on the way" answer,
 	 * and nothing is sent. A form without the SMS box (the default) sends no wording: the lead
-	 * goes with no text consent.
+	 * goes with no text consent. The proof is checked first, so consent is only ever read with one.
 	 *
 	 * @param array $params Request fields.
 	 * @return array{0: int, 1: array}
@@ -176,17 +217,25 @@ final class ListingCheckEndpoint {
 				return $done;
 			}
 
-			$uuid    = self::field( $params, 'uuid' );
+			$uuid    = self::uuid( $params );
 			$name    = LeadPayload::text( sanitize_text_field( self::field( $params, 'name' ) ), 255 );
 			$email   = sanitize_email( self::field( $params, 'email' ) );
 			$consent = self::field( $params, 'consent_text' );
 
-			if ( 1 !== preg_match( self::UUID, $uuid ) || '' === $name || ! is_email( $email ) ) {
+			if ( '' === $uuid || '' === $name || ! is_email( $email ) ) {
 				return array( 422, array( 'error' => 'invalid' ) );
+			}
+			if ( ! Proof::is_valid( self::field( $params, 'proof' ), $uuid, ( $this->clock )() ) ) {
+				return array( 403, array( 'error' => 'expired' ) );
 			}
 
 			if ( '' !== $consent && ! hash_equals( self::sign( $consent ), self::field( $params, 'sig' ) ) ) {
 				return $done;
+			}
+
+			$ip = VisitorIp::get();
+			if ( ! $this->limits->allow( SubmissionLimits::REPORT, $ip ) ) {
+				return array( 429, array( 'error' => 'too_many_reports' ) );
 			}
 
 			$payload                  = LeadPayload::build(
@@ -200,12 +249,14 @@ final class ListingCheckEndpoint {
 					'sms_consent'     => '' !== $consent && in_array( self::field( $params, 'sms_consent' ), array( '1', 'true' ), true ),
 					'consent_text'    => $consent,
 					'submitted_at'    => wp_date( 'c' ),
-					'ip'              => VisitorIp::get(),
+					'ip'              => $ip,
 				)
 			);
-			$payload['listing_check'] = strtolower( $uuid );
+			$payload['listing_check'] = $uuid;
 
-			$this->sender->submit( $payload );
+			if ( ! $this->sender->submit( $payload, '/leads', $this->limits->send_now() ) ) {
+				return self::busy();
+			}
 		} catch ( \Throwable $e ) {
 			Status::record_error( time(), 0, 'Google Profile Check report form error: ' . $e->getMessage() );
 		}
@@ -308,7 +359,18 @@ final class ListingCheckEndpoint {
 	private static function page_url( array $params ): string {
 		$url = esc_url_raw( self::field( $params, 'page_url' ), array( 'http', 'https' ) );
 
-		return '' !== $url && str_starts_with( $url, home_url() ) ? LeadPayload::text( $url, 2048 ) : '';
+		return LeadPayload::text( SiteUrl::own( $url ), 2048 );
+	}
+
+	/**
+	 * The fields' uuid in lowercase, or '' when it isn't one.
+	 *
+	 * @param array $fields Request fields, or an answer's data.
+	 */
+	private static function uuid( array $fields ): string {
+		$uuid = strtolower( self::field( $fields, 'uuid' ) );
+
+		return 1 === preg_match( self::UUID, $uuid ) ? $uuid : '';
 	}
 
 	/**

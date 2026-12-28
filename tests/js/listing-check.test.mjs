@@ -123,3 +123,17 @@ test( 'one quiet retry, only when Cloudflare said the token was stale', () => {
 	assert.equal( helpers.shouldRetryBotCheck( { status: 503, body: { error: 'busy' } }, false ), false );
 	assert.equal( helpers.shouldRetryBotCheck( null, false ), false );
 } );
+
+test( 'follow-up requests carry the check and its proof', () => {
+	const data = { uuid: 'u1', proof: '123.abc', score: 72 };
+	assert.deepEqual( { ...helpers.withCheck( data ) }, { uuid: 'u1', proof: '123.abc' } );
+	assert.deepEqual( { ...helpers.withCheck( data, { place_id: 'p' } ) }, { uuid: 'u1', proof: '123.abc', place_id: 'p' } );
+} );
+
+test( 'the message when a report did not go through', () => {
+	assert.match( helpers.reportMessage( { status: 403, body: { error: 'expired' } } ), /timed out/ );
+	assert.match( helpers.reportMessage( { status: 429, body: { error: 'too_many_reports' } } ), /in an hour/ );
+	assert.match( helpers.reportMessage( { status: 422, body: { error: 'invalid' } } ), /valid email/ );
+	assert.match( helpers.reportMessage( { status: 503, body: { error: 'busy' } } ), /try again in a minute/ );
+	assert.match( helpers.reportMessage( { status: 0, body: {} } ), /try again in a minute/ );
+} );

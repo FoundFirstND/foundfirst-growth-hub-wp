@@ -38,8 +38,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Plugin {
 
-	/** Bump when the queue table changes; the table is upgraded on the next page load. */
-	public const DB_VERSION = '1';
+	/** Bump when the queue table or how it's used changes; it's upgraded on the next page load. */
+	public const DB_VERSION = '2';
 
 	/**
 	 * Lead sender instance.
@@ -123,6 +123,7 @@ final class Plugin {
 	 */
 	public static function activate(): void {
 		WpdbQueue::create_table();
+		WpdbQueue::sort_by_kind();
 		// Autoloaded (unlike our other options): maybe_upgrade() reads it on every request.
 		update_option( Options::DB_VERSION, self::DB_VERSION, true );
 
@@ -256,11 +257,14 @@ final class Plugin {
 	}
 
 	/**
-	 * Register the Google Profile Check's REST routes. Never throws: this runs on every REST request.
+	 * Register the Google Profile Check's REST routes, once both of its keys are saved. Never throws:
+	 * this runs on every REST request.
 	 */
 	public static function register_listing_check(): void {
 		try {
-			( new ListingCheckEndpoint( new Client(), self::lead_sender() ) )->register();
+			if ( Options::listing_check_ready() ) {
+				( new ListingCheckEndpoint( new Client(), self::lead_sender() ) )->register();
+			}
 		} catch ( \Throwable $e ) {
 			unset( $e );
 		}

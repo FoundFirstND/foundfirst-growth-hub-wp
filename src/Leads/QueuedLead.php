@@ -32,4 +32,21 @@ final class QueuedLead {
 		public readonly int $expires_at,
 		public readonly string $status = QueueStore::PENDING
 	) {}
+
+	/**
+	 * Whether this is a lead from one of the site's forms, rather than a Google Profile Check report
+	 * or an email signup.
+	 */
+	public function is_form_lead(): bool {
+		return self::holds_form_lead( $this->payload );
+	}
+
+	/**
+	 * The same question for a payload that isn't queued yet.
+	 *
+	 * @param array $payload Queued payload.
+	 */
+	public static function holds_form_lead( array $payload ): bool {
+		return '/subscribers' !== ( $payload[ LeadSender::PATH_KEY ] ?? null ) && empty( $payload['listing_check'] );
+	}
 }

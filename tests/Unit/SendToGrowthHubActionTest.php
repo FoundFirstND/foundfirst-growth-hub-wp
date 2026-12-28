@@ -45,6 +45,11 @@ final class SendToGrowthHubActionTest extends TestCase {
 		Functions\when( 'esc_url_raw' )->returnArg();
 		Functions\when( 'sanitize_text_field' )->returnArg();
 
+		Functions\when( 'sanitize_textarea_field' )->alias( fn ( $text ) => trim( strip_tags( $text ) ) );
+		Functions\when( 'home_url' )->justReturn( 'https://redriversnow.com' );
+		Functions\when( 'absint' )->alias( fn ( $value ) => abs( (int) $value ) );
+		Functions\when( 'get_permalink' )->alias( fn ( $id ) => 7 === $id ? 'https://redriversnow.com/contact/' : false );
+
 		$_POST   = array( 'referrer' => 'https://redriversnow.com/contact' );
 		$_SERVER = array_merge( $_SERVER, array( 'REMOTE_ADDR' => '203.0.113.9' ) );
 	}
@@ -491,5 +496,76 @@ final class SendToGrowthHubActionTest extends TestCase {
 		$this->assertFalse( $body['email_consent'] );
 		$this->assertArrayNotHasKey( 'email_consent_text', $body );
 		$this->assertArrayNotHasKey( 'email_list', $body );
+	}
+
+	public function test_extra_fields_send_the_cleaned_value_and_never_a_password(): void {
+		$body = $this->submit(
+			self::fields(
+				array(
+					'pass'   => self::field( 'pass', 'password', 'Choose a password', 'hunter2' ),
+					'size'   => self::field( 'size', 'text', 'Size', 'Large', '<b>Large</b>' ),
+					'when'   => self::field( 'when', 'date', 'When', '<i>2026-12-30</i>' ),
+					'addons' => self::field( 'addons', 'checkbox', 'Add-ons', 'Salt, Sand', array( 'Salt', '<b>Sand</b>' ) ),
+				)
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'Size'    => 'Large',
+				'When'    => '2026-12-30',
+				'Add-ons' => 'Salt, Sand',
+			),
+			$body['fields']
+		);
+		$this->assertStringNotContainsString( 'hunter2', (string) json_encode( $body ) );
+	}
+
+	public function test_a_mapped_password_field_is_not_sent_either(): void {
+		$body = $this->submit( self::fields( array( 'pass' => self::field( 'pass', 'password', 'Password', 'hunter2' ) ) ), array( 'ffgh_field_message' => 'pass' ) );
+
+		$this->assertStringNotContainsString( 'hunter2', (string) json_encode( $body ) );
+	}
+
+	public function test_uploads_are_sent_as_links(): void {
+		$path = '/home/site/public_html/wp-content/uploads/elementor/forms/a.pdf';
+		$link = 'https://redriversnow.com/wp-content/uploads/elementor/forms/a.pdf';
+		$body = $this->submit(
+			self::fields(
+				array(
+					'plan'  => self::field( 'plan', 'upload', 'Plan', $link . ' , ' . $link, $path . ' , ' . $path ),
+					'photo' => self::field( 'photo', 'upload', 'Photo', 'attached', $path ),
+					'odd'   => self::field( 'odd', 'upload', 'Odd', $path, $path ),
+				)
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'Plan'  => $link . ', ' . $link,
+				'Photo' => 'attached',
+			),
+			$body['fields']
+		);
+		$this->assertStringNotContainsString( 'public_html', (string) json_encode( $body, JSON_UNESCAPED_SLASHES ) );
+	}
+
+	public function test_a_page_address_on_another_host_falls_back_to_the_submitted_page(): void {
+		$_POST = array(
+			'referrer'   => 'https://redriversnow.com.other.example/contact',
+			'queried_id' => '7',
+		);
+
+		$this->assertSame( 'https://redriversnow.com/contact/', $this->submit( self::fields() )['page_url'] );
+	}
+
+	public function test_form_leads_are_never_limited(): void {
+		$this->http->push( ...array_fill( 0, 300, new Response( 201 ) ) );
+		foreach ( range( 1, 300 ) as $ignored ) {
+			$this->action->run( new FakeFormRecord( self::fields(), self::settings() ), null );
+		}
+
+		$this->assertCount( 300, $this->http->requests );
+		$this->assertSame( array(), $this->transients );
 	}
 }

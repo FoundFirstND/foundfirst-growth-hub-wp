@@ -29,6 +29,9 @@ final class LeadSender {
 	/** Leads sent per cron run. The API allows 30 requests a minute per key. */
 	private const BATCH = 10;
 
+	/** Reports and email signups kept in the queue at once. Form leads have no limit. */
+	private const MAX_OTHER = 100;
+
 	/** Alert the admin when a lead has been waiting this long. */
 	private const ALERT_AFTER_WAITING = 900;
 
@@ -72,34 +75,47 @@ final class LeadSender {
 
 	/**
 	 * Handle a new form submission: queue it, then try to send it right away with a short
-	 * timeout. Never throws.
+	 * timeout.
 	 *
-	 * @param array  $payload Request body including idempotency_key.
-	 * @param string $path    Endpoint: /leads, or /subscribers for an email signup.
+	 * A form lead is always queued. Reports and email signups share a limited part of the queue; when
+	 * that's full they're still sent, but not kept.
+	 *
+	 * @param array  $payload  Request body including idempotency_key.
+	 * @param string $path     Endpoint: /leads, or /subscribers for an email signup.
+	 * @param bool   $send_now False to leave a report or signup to the queue's next run in a minute.
+	 * @return bool Whether it was delivered or is waiting in the queue.
 	 */
-	public function submit( array $payload, string $path = '/leads' ): void {
+	public function submit( array $payload, string $path = '/leads', bool $send_now = true ): bool {
 		$now = $this->now();
 
 		$queued = '/leads' === $path ? $payload : array( self::PATH_KEY => $path ) + $payload;
 
 		// next_attempt_at a minute out: a cron run starting during this request won't send it twice.
-		$lead = $this->queue->insert( $queued, $now, $now + 60, $now + RetryPolicy::GIVE_UP_AFTER );
+		$form_lead = QueuedLead::holds_form_lead( $queued );
+		$full      = ! $form_lead && $this->queue->count_other() >= self::MAX_OTHER;
+		$lead      = $full ? null : $this->queue->insert( $queued, $now, $now + 60, $now + RetryPolicy::GIVE_UP_AFTER );
 
 		$timeout = (int) apply_filters( 'ffgh_send_timeout', 5 );
 
 		if ( null === $lead ) {
-			// The table is unavailable. Still try once; if that fails there is nowhere to keep it.
+			// No room, or the table is unavailable. Still try once; if that fails there is nowhere to keep it.
 			$response = $this->http->request( 'POST', $path, $payload, $timeout );
 			if ( $response->is_success() ) {
 				Status::record_success( $now );
-			} else {
-				Status::record_error( $now, $response->status, 'Lead not delivered and could not be queued (database table missing?): ' . $response->describe() );
-				$this->notifier->maybe_alert( $now );
+				return true;
 			}
-			return;
+
+			Status::record_error( $now, $response->status, ( $full ? 'Report or signup not delivered, and too many are already waiting: ' : 'Lead not delivered and could not be queued (database table missing?): ' ) . $response->describe() );
+			$this->notifier->maybe_alert( $now );
+			return false;
 		}
 
-		$this->attempt( $lead, $timeout );
+		if ( ! $send_now && ! $form_lead ) {
+			$this->schedule( $now + 60 );
+			return true;
+		}
+
+		return $this->attempt( $lead, $timeout );
 	}
 
 	/**
@@ -152,8 +168,9 @@ final class LeadSender {
 	 *
 	 * @param QueuedLead $lead    Lead.
 	 * @param int        $timeout Seconds.
+	 * @return bool False when a report or signup was refused as invalid; true otherwise.
 	 */
-	private function attempt( QueuedLead $lead, int $timeout ): void {
+	private function attempt( QueuedLead $lead, int $timeout ): bool {
 		$body = $lead->payload;
 		$path = '/subscribers' === ( $body[ self::PATH_KEY ] ?? null ) ? '/subscribers' : '/leads';
 		unset( $body[ self::PATH_KEY ] );
@@ -167,20 +184,28 @@ final class LeadSender {
 		if ( RetryPolicy::SENT === $outcome ) {
 			$this->queue->delete( $lead->id );
 			Status::record_success( $now );
-			return;
+			return true;
 		}
 
 		$error = $this->explain( $response );
 		Status::record_error( $now, $response->status, $error );
 
 		if ( RetryPolicy::RETRY === $outcome ) {
-			$this->queue->mark_retry( $lead->id, $attempts, $next, $response->status, $error, $now );
+			$this->queue->mark_retry( $lead, $attempts, $next, $response->status, $error, $now );
 			$this->schedule( $next );
-			return;
+			return true;
 		}
 
-		$this->queue->mark_failed( $lead->id, $attempts, $response->status, $error, $now );
+		if ( 422 === $response->status && ! $lead->is_form_lead() ) {
+			// Sending it again can't help, and there's nothing for the admin to fix: don't keep it.
+			$this->queue->delete( $lead->id );
+			return false;
+		}
+
+		$this->queue->mark_failed( $lead, $attempts, $response->status, $error, $now );
 		$this->notifier->maybe_alert( $now );
+
+		return true;
 	}
 
 	/**

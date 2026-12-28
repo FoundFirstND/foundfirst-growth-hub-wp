@@ -30,7 +30,7 @@ final class InMemoryQueue implements QueueStore {
 		$id                = $this->next_id++;
 		$this->rows[ $id ] = array(
 			'payload'         => $payload,
-			'status'          => self::PENDING,
+			'status'          => QueuedLead::holds_form_lead( $payload ) ? self::PENDING : self::PENDING_OTHER,
 			'attempts'        => 0,
 			'last_http_code'  => 0,
 			'last_error'      => '',
@@ -44,8 +44,8 @@ final class InMemoryQueue implements QueueStore {
 	}
 
 	public function due( int $now, int $limit ): array {
-		$due = array_filter( $this->rows, fn ( $row ) => self::PENDING === $row['status'] && $row['next_attempt_at'] <= $now );
-		uasort( $due, fn ( $a, $b ) => $a['next_attempt_at'] <=> $b['next_attempt_at'] );
+		$due = array_filter( $this->rows, fn ( $row ) => str_starts_with( $row['status'], self::PENDING ) && $row['next_attempt_at'] <= $now );
+		uasort( $due, fn ( $a, $b ) => array( $a['status'], $a['next_attempt_at'] ) <=> array( $b['status'], $b['next_attempt_at'] ) );
 
 		return array_map( fn ( $id ) => $this->lead( $id ), array_slice( array_keys( $due ), 0, $limit ) );
 	}
@@ -54,12 +54,13 @@ final class InMemoryQueue implements QueueStore {
 		unset( $this->rows[ $id ] );
 	}
 
-	public function mark_retry( int $id, int $attempts, int $next_attempt_at, int $http_code, string $error, int $now ): void {
+	public function mark_retry( QueuedLead $lead, int $attempts, int $next_attempt_at, int $http_code, string $error, int $now ): void {
+		$id                = $lead->id;
 		$this->rows[ $id ] = array_merge(
 			$this->rows[ $id ],
 			compact( 'attempts', 'next_attempt_at' ),
 			array(
-				'status'         => self::PENDING,
+				'status'         => $lead->is_form_lead() ? self::PENDING : self::PENDING_OTHER,
 				'last_http_code' => $http_code,
 				'last_error'     => $error,
 				'updated_at'     => $now,
@@ -67,12 +68,13 @@ final class InMemoryQueue implements QueueStore {
 		);
 	}
 
-	public function mark_failed( int $id, int $attempts, int $http_code, string $error, int $now ): void {
+	public function mark_failed( QueuedLead $lead, int $attempts, int $http_code, string $error, int $now ): void {
+		$id                = $lead->id;
 		$this->rows[ $id ] = array_merge(
 			$this->rows[ $id ],
 			compact( 'attempts' ),
 			array(
-				'status'          => self::FAILED,
+				'status'          => $lead->is_form_lead() ? self::FAILED : self::FAILED_OTHER,
 				'next_attempt_at' => 0,
 				'last_http_code'  => $http_code,
 				'last_error'      => $error,
@@ -85,11 +87,11 @@ final class InMemoryQueue implements QueueStore {
 		$count = 0;
 		foreach ( $this->rows as $id => $row ) {
 			$code = $row['last_http_code'];
-			if ( self::FAILED === $row['status'] && ( 401 === $code || $code < 400 || $code >= 500 ) ) {
+			if ( str_starts_with( $row['status'], self::FAILED ) && ( 401 === $code || 429 === $code || $code < 400 || $code >= 500 ) ) {
 				$this->rows[ $id ] = array_merge(
 					$row,
 					array(
-						'status'          => self::PENDING,
+						'status'          => self::FAILED_OTHER === $row['status'] ? self::PENDING_OTHER : self::PENDING,
 						'attempts'        => 0,
 						'next_attempt_at' => $now,
 						'expires_at'      => $expires_at,
@@ -103,20 +105,24 @@ final class InMemoryQueue implements QueueStore {
 	}
 
 	public function purge_failed( int $before ): void {
-		$this->rows = array_filter( $this->rows, fn ( $row ) => ! ( self::FAILED === $row['status'] && $row['updated_at'] < $before ) );
+		$this->rows = array_filter( $this->rows, fn ( $row ) => ! ( str_starts_with( $row['status'], self::FAILED ) && $row['updated_at'] < $before ) );
 	}
 
 	public function count( string $status ): int {
-		return count( array_filter( $this->rows, fn ( $row ) => $row['status'] === $status ) );
+		return count( array_filter( $this->rows, fn ( $row ) => str_starts_with( $row['status'], $status ) ) );
+	}
+
+	public function count_other(): int {
+		return count( array_filter( $this->rows, fn ( $row ) => str_ends_with( $row['status'], '_other' ) ) );
 	}
 
 	public function next_due_at(): ?int {
-		$times = array_column( array_filter( $this->rows, fn ( $row ) => self::PENDING === $row['status'] ), 'next_attempt_at' );
+		$times = array_column( array_filter( $this->rows, fn ( $row ) => str_starts_with( $row['status'], self::PENDING ) ), 'next_attempt_at' );
 		return array() === $times ? null : min( $times );
 	}
 
 	public function oldest_pending_created_at(): ?int {
-		$times = array_column( array_filter( $this->rows, fn ( $row ) => self::PENDING === $row['status'] ), 'created_at' );
+		$times = array_column( array_filter( $this->rows, fn ( $row ) => str_starts_with( $row['status'], self::PENDING ) ), 'created_at' );
 		return array() === $times ? null : min( $times );
 	}
 

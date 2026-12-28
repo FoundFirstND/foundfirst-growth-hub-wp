@@ -95,6 +95,10 @@ abstract class TestCase extends PHPUnitTestCase {
 		Functions\when( 'home_url' )->justReturn( 'https://example.test' );
 		Functions\when( 'admin_url' )->alias( fn ( $path = '' ) => 'https://example.test/wp-admin/' . $path );
 		Functions\when( 'untrailingslashit' )->alias( fn ( $value ) => rtrim( $value, '/\\' ) );
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
+		Functions\when( 'wp_get_environment_type' )->justReturn( 'production' );
+		Functions\when( 'wp_salt' )->justReturn( 'test-salt' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
 		Functions\when( 'wp_specialchars_decode' )->returnArg();
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 	}

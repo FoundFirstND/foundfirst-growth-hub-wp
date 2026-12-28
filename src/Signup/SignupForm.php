@@ -10,6 +10,7 @@ namespace FoundFirst\GrowthHub\Signup;
 use FoundFirst\GrowthHub\Leads\LeadPayload;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\Status;
+use FoundFirst\GrowthHub\Leads\SubmissionLimits;
 use FoundFirst\GrowthHub\Leads\VisitorIp;
 
 defined( 'ABSPATH' ) || exit;
@@ -24,6 +25,7 @@ defined( 'ABSPATH' ) || exit;
  * - the list tag and consent wording travel signed (wp_hash), so the wording Growth Hub stores
  *   is the wording the page showed;
  * - a hidden honeypot field catches bots (they see the thank-you; nothing is sent);
+ * - SubmissionLimits caps signups per visitor and per site each hour;
  * - Growth Hub rate-limits each site and, with Mailchimp, asks new people to confirm by email.
  *
  * Markup (override with these classes):
@@ -53,6 +55,7 @@ final class SignupForm {
 
 	public const THANKS  = 'thanks';
 	public const INVALID = 'invalid';
+	public const BUSY    = 'busy';
 
 	/** The layout option's values; anything else is stacked. */
 	public const STACKED = 'stacked';
@@ -67,11 +70,21 @@ final class SignupForm {
 	private int $rendered = 0;
 
 	/**
+	 * The form's limits.
+	 *
+	 * @var SubmissionLimits
+	 */
+	private SubmissionLimits $limits;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param LeadSender $sender Queues and sends the signup.
+	 * @param LeadSender            $sender Queues and sends the signup.
+	 * @param SubmissionLimits|null $limits Limits (tests).
 	 */
-	public function __construct( private LeadSender $sender ) {}
+	public function __construct( private LeadSender $sender, ?SubmissionLimits $limits = null ) {
+		$this->limits = $limits ?? new SubmissionLimits();
+	}
 
 	/**
 	 * Register the shortcode and stylesheet.
@@ -164,6 +177,8 @@ final class SignupForm {
 			$html .= '<p id="' . esc_attr( $message ) . '" class="ffgh-signup__message" role="status" tabindex="-1">' . esc_html( (string) $atts['thanks'] ) . '</p>';
 		} elseif ( $invalid ) {
 			$html .= '<p id="' . esc_attr( $message ) . '" class="ffgh-signup__message ffgh-signup__message--error" role="alert" tabindex="-1">' . esc_html__( 'Please enter a valid email address and tick the box to sign up.', 'foundfirst-growth-hub' ) . '</p>';
+		} elseif ( self::BUSY === $result ) {
+			$html .= '<p id="' . esc_attr( $message ) . '" class="ffgh-signup__message ffgh-signup__message--error" role="alert" tabindex="-1">' . esc_html__( 'We couldn\'t sign you up right now. Please try again in an hour.', 'foundfirst-growth-hub' ) . '</p>';
 		}
 
 		$describe = $invalid ? ' aria-invalid="true" aria-describedby="' . esc_attr( $message ) . '"' : '';
@@ -302,6 +317,12 @@ final class SignupForm {
 				return $result;
 			}
 
+			$ip = VisitorIp::get();
+			if ( ! $this->limits->allow( SubmissionLimits::SIGNUP, $ip ) ) {
+				$result['status'] = self::BUSY;
+				return $result;
+			}
+
 			$payload = array(
 				'idempotency_key' => wp_generate_uuid4(),
 				'email'           => LeadPayload::text( $email, 255 ),
@@ -318,12 +339,13 @@ final class SignupForm {
 			if ( '' !== self::list_tag( $list ) ) {
 				$payload['list'] = $list;
 			}
-			$ip = VisitorIp::get();
 			if ( '' !== $ip ) {
 				$payload['ip'] = $ip;
 			}
 
-			$this->sender->submit( $payload, '/subscribers' );
+			if ( ! $this->sender->submit( $payload, '/subscribers', $this->limits->send_now() ) ) {
+				$result['status'] = self::BUSY;
+			}
 		} catch ( \Throwable $e ) {
 			Status::record_error( time(), 0, 'Email signup error: ' . $e->getMessage() );
 		}

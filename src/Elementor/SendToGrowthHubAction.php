@@ -15,6 +15,7 @@ use FoundFirst\GrowthHub\Leads\LeadPayload;
 use FoundFirst\GrowthHub\Leads\LeadSender;
 use FoundFirst\GrowthHub\Leads\Status;
 use FoundFirst\GrowthHub\Leads\VisitorIp;
+use FoundFirst\GrowthHub\SiteUrl;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,8 +26,11 @@ defined( 'ABSPATH' ) || exit;
  */
 final class SendToGrowthHubAction extends Action_Base {
 
-	/** Field types that carry no visitor input. */
-	private const SKIP_TYPES = array( 'honeypot', 'recaptcha', 'recaptcha_v3', 'step', 'html', 'submit' );
+	/** Field types that carry no visitor input, or that are never sent (passwords). */
+	private const SKIP_TYPES = array( 'honeypot', 'recaptcha', 'recaptcha_v3', 'step', 'html', 'submit', 'password' );
+
+	/** Field types whose value Elementor has already cleaned by the time actions run. */
+	private const CLEANED_TYPES = array( 'text', 'hidden', 'search', 'checkbox', 'radio', 'select', 'url', 'textarea', 'email' );
 
 	/** Field types that can carry a tick: the only ones accepted for the VIP and age boxes. */
 	private const BOX_TYPES = array( 'acceptance', 'checkbox' );
@@ -171,7 +175,7 @@ final class SendToGrowthHubAction extends Action_Base {
 		}
 
 		$value = static function ( string $id ) use ( $fields ): string {
-			return '' !== $id && isset( $fields[ $id ]['value'] ) ? (string) $fields[ $id ]['value'] : '';
+			return '' !== $id && is_array( $fields[ $id ] ?? null ) ? self::value( $fields[ $id ] ) : '';
 		};
 
 		// Each box is only true when its mapped checkbox was ticked in this submission, and is sent
@@ -218,7 +222,7 @@ final class SendToGrowthHubAction extends Action_Base {
 				if ( isset( $extra[ $label ] ) ) {
 					$label .= ' (' . $id . ')';
 				}
-				$extra[ $label ] = $field['raw_value'] ?? $field['value'] ?? '';
+				$extra[ $label ] = self::value( $field );
 			}
 		}
 
@@ -245,6 +249,36 @@ final class SendToGrowthHubAction extends Action_Base {
 				'ip'                     => VisitorIp::get(),
 			)
 		);
+	}
+
+	/**
+	 * What a field sends: its cleaned value. Uploads go as links to the files (or "attached", when
+	 * the form emails them), and passwords are never sent.
+	 *
+	 * @param array $field Submitted field.
+	 */
+	private static function value( array $field ): string {
+		$type  = (string) ( $field['type'] ?? '' );
+		$value = $field['value'] ?? '';
+		if ( is_array( $value ) ) {
+			$value = implode( ', ', array_filter( $value, 'is_scalar' ) );
+		}
+		if ( 'password' === $type || ! is_scalar( $value ) ) {
+			return '';
+		}
+
+		$value = (string) $value;
+		if ( 'upload' === $type ) {
+			$files = array();
+			foreach ( explode( ' , ', $value ) as $file ) {
+				$file    = trim( $file );
+				$files[] = 1 === preg_match( '#^https?://#i', $file ) ? esc_url_raw( $file, array( 'http', 'https' ) ) : ( 'attached' === $file ? $file : '' );
+			}
+
+			return implode( ', ', array_filter( $files, 'strlen' ) );
+		}
+
+		return in_array( $type, self::CLEANED_TYPES, true ) ? $value : sanitize_textarea_field( $value );
 	}
 
 	/**
@@ -326,11 +360,12 @@ final class SendToGrowthHubAction extends Action_Base {
 	}
 
 	/**
-	 * The page the form was on. Elementor posts it as "referrer" (its own nonce covers the request).
+	 * The page the form was on. Elementor posts it as "referrer" (its own nonce covers the request);
+	 * when that isn't a page of this site, the submitted page's own link is used.
 	 */
 	private function page_url(): string {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Elementor verified this submission.
-		$url = isset( $_POST['referrer'] ) ? esc_url_raw( wp_unslash( (string) $_POST['referrer'] ) ) : '';
+		$url = isset( $_POST['referrer'] ) && is_string( $_POST['referrer'] ) ? SiteUrl::own( esc_url_raw( wp_unslash( $_POST['referrer'] ) ) ) : '';
 		if ( '' === $url && isset( $_POST['queried_id'] ) ) {
 			$permalink = get_permalink( absint( $_POST['queried_id'] ) );
 			$url       = is_string( $permalink ) ? $permalink : '';

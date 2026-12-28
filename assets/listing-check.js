@@ -23,6 +23,8 @@
 		busy: 'The instant check is taking a break. Text or email us your business name and we\'ll look at your Google Profile ourselves.',
 		bot_check_failed: 'We couldn\'t confirm you\'re a person. Reload the page and try again.',
 		report_invalid: 'Please enter your name and a valid email address.',
+		expired: 'That check has timed out. Run it again, then send this form.',
+		too_many_reports: 'That\'s a lot of reports. Try again in an hour.',
 		report_failed: 'That didn\'t go through. Please try again in a minute.',
 	};
 
@@ -105,7 +107,27 @@
 			&& 'bot_check_failed' === answer.body.error && 'stale' === answer.body.reason;
 	}
 
+	// What goes with a check's follow-up requests: which check, and the proof its answer came with.
+	function withCheck( data, fields ) {
+		var body = { uuid: data.uuid || '', proof: data.proof || '' };
+		Object.keys( fields || {} ).forEach( function ( key ) {
+			body[ key ] = fields[ key ];
+		} );
+		return body;
+	}
+
+	// The message under the report form when it didn't go through.
+	function reportMessage( answer ) {
+		var code = answer.body && answer.body.error;
+		if ( 'expired' === code || 'too_many_reports' === code ) {
+			return MESSAGES[ code ];
+		}
+		return 422 === answer.status ? MESSAGES.report_invalid : MESSAGES.report_failed;
+	}
+
 	window.ffghListingCheck = {
+		withCheck: withCheck,
+		reportMessage: reportMessage,
 		ordinal: ordinal,
 		tokenIsFresh: tokenIsFresh,
 		shouldRetryBotCheck: shouldRetryBotCheck,
@@ -331,7 +353,7 @@
 		var report = root.querySelector( '.ffgh-listing-check__report' );
 		var done = root.querySelector( '.ffgh-listing-check__done' );
 		var holder = root.querySelector( '.ffgh-listing-check__turnstile' );
-		var state = { uuid: '', widget: null, busy: false, talk: null, after: null, tokenAt: 0, hiddenAt: 0 };
+		var state = { check: null, widget: null, busy: false, talk: null, after: null, tokenAt: 0, hiddenAt: 0 };
 
 		if ( ! form || ! result || ! endpoint ) {
 			return;
@@ -490,7 +512,7 @@
 			}
 		}
 
-		function notYours( uuid ) {
+		function notYours( data ) {
 			var button = el( 'button', 'ffgh-listing-check__link', 'Not your business?' );
 			button.setAttribute( 'type', 'button' );
 			button.addEventListener( 'click', function () {
@@ -498,7 +520,7 @@
 					return;
 				}
 				button.disabled = true;
-				post( endpoint + '/match', { uuid: uuid } ).then( function ( answer ) {
+				post( endpoint + '/match', withCheck( data ) ).then( function ( answer ) {
 					button.disabled = false;
 					if ( 200 === answer.status && answer.body.data && Array.isArray( answer.body.data.matches ) ) {
 						showMatches( answer.body.data );
@@ -517,7 +539,7 @@
 			if ( info.address ) {
 				line.appendChild( document.createTextNode( info.address + ' · ' ) );
 			}
-			line.appendChild( notYours( data.uuid ) );
+			line.appendChild( notYours( data ) );
 			nodes.push( line );
 			return nodes;
 		}
@@ -586,7 +608,7 @@
 			show( nodes );
 			markResult( true );
 
-			state.uuid = data.uuid;
+			state.check = { uuid: data.uuid, proof: data.proof };
 			if ( report ) {
 				report.hidden = false;
 				message( report, '' );
@@ -627,7 +649,7 @@
 						return;
 					}
 					state.busy = true;
-					post( endpoint + '/match', { uuid: data.uuid, place_id: match.place_id } ).then( function ( answer ) {
+					post( endpoint + '/match', withCheck( data, { place_id: match.place_id } ) ).then( function ( answer ) {
 						state.busy = false;
 						handle( answer );
 					} );
@@ -722,7 +744,7 @@
 		if ( report ) {
 			report.addEventListener( 'submit', function ( event ) {
 				event.preventDefault();
-				if ( state.busy || ! state.uuid ) {
+				if ( state.busy || ! state.check ) {
 					return;
 				}
 
@@ -734,8 +756,7 @@
 				}
 
 				setBusy( report, true, true );
-				post( endpoint + '/report', {
-					uuid: state.uuid,
+				post( endpoint + '/report', withCheck( state.check, {
 					name: fields.name.value.trim(),
 					email: email,
 					phone: fields.phone.value.trim(),
@@ -745,7 +766,7 @@
 					sig: fields.sig ? fields.sig.value : '',
 					website: fields.website.value,
 					page_url: pageUrl(),
-				} ).then( function ( answer ) {
+				} ) ).then( function ( answer ) {
 					setBusy( report, false );
 					if ( 200 === answer.status ) {
 						report.hidden = true;
@@ -766,7 +787,7 @@
 						}
 						track( root, 'generate_lead', { form_name: FORM_NAME } );
 					} else {
-						message( report, 422 === answer.status ? MESSAGES.report_invalid : MESSAGES.report_failed );
+						message( report, reportMessage( answer ) );
 					}
 				} );
 			} );
