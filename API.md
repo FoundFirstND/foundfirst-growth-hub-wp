@@ -59,10 +59,10 @@ curl -X POST https://app.foundfirst.us/api/v1/leads \
     "phone": "(701) 555-0100",
     "message": "Do you plow driveways on Saturday?",
     "fields": {"Service": "Driveway plowing", "Address": "123 17th Ave S"},
-    "page_url": "https://redriversnow.com/contact",
+    "page_url": "https://example.com/contact",
     "form_name": "Contact Us",
     "sms_consent": true,
-    "consent_text": "I agree to receive text messages from Ed's Bar & Bait Shop about my inquiry and visit, including occasional requests to review us. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. See our SMS terms and privacy policy.",
+    "consent_text": "I agree to receive text messages from Example Bait Shop about my inquiry and visit, including occasional requests to review us. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. See our SMS terms and privacy policy.",
     "marketing_consent": false,
     "submitted_at": "2026-10-28T14:30:00-05:00",
     "ip": "203.0.113.9"
@@ -82,7 +82,7 @@ curl -X POST https://app.foundfirst.us/api/v1/leads \
 | `sms_consent` | boolean | Optional, default `false`. `true` only when the visitor ticked an SMS consent checkbox. Never `true` by default. |
 | `consent_text` | string | **Required when `sms_consent` is `true`**, max 1000. The exact checkbox wording the visitor saw. |
 | `marketing_consent` | boolean | Optional, default `false`. `true` only when the visitor ticked a **separate, unticked-by-default VIP box** to get marketing texts (deals, news). The inquiry checkbox (`sms_consent`) never counts. |
-| `marketing_consent_text` | string | **Required when `marketing_consent` is `true`**, max 1000. The exact VIP box wording the visitor saw, e.g. "Yes, text me VIP deals from Bry's Guide Service. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out." |
+| `marketing_consent_text` | string | **Required when `marketing_consent` is `true`**, max 1000. The exact VIP box wording the visitor saw, e.g. "Yes, text me VIP deals from Example Guide Service. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out." |
 | `age_confirmed` | boolean | Optional, default `false`. `true` only when the visitor confirmed they're 21 or older (a separate checkbox, unticked by default). **Age-gated (21+) businesses refuse VIP joins without it.** Other businesses ignore it. |
 | `age_confirmation_text` | string | **Required when `age_confirmed` is `true`**, max 1000. The exact age confirmation wording the visitor saw, e.g. "I confirm I'm 21 or older." Stored on the VIP consent record. |
 | `email_consent` | boolean | Optional, default `false`. `true` only when the visitor ticked a **separate, unticked-by-default email list box** (deals and news by email). Text consent and the VIP box never count. Needs an `email`. |
@@ -103,7 +103,7 @@ Unknown fields are ignored.
 - If `sms_consent` is `true`, a consent record is stored (source "website form", page, wording, time, IP). It covers texts about the visitor's inquiry. It also covers **review request texts** only when `consent_text` names them: it says "review request(s)" or "request(s) to review" (in any case). The bare word "review" isn't enough ("my free site review" doesn't count). Without that, review requests to the lead go by email, or aren't sent.
 - If `marketing_consent` is `true`, the business's VIP texts are turned on, and the phone is valid and hasn't opted out, the visitor joins the VIP list: a marketing consent record is stored (source "website form", page, the `marketing_consent_text` wording, time, IP) and they get the VIP confirmation text right away (the business's custom confirmation, if it has one). Missing or `false` never joins anyone. If VIP texts are off for the business, the lead is still accepted and the box is kept on the lead, but nobody joins.
 - **Only the phone typed on the form joins.** If the lead matched a contact by email that has a different phone, the typed phone joins as its own contact, and the consent is tied to that number.
-- **Age-gated (21+) businesses** (ForksOnTap, FargoOnTap) also need `age_confirmed: true` with `age_confirmation_text`; the wording is stored on the consent record. Without it the VIP join is refused (and logged), but the lead is still accepted, with no marketing consent. Both fields are kept on the submission.
+- **Age-gated (21+) businesses** also need `age_confirmed: true` with `age_confirmation_text`; the wording is stored on the consent record. Without it the VIP join is refused (and logged), but the lead is still accepted, with no marketing consent. Both fields are kept on the submission.
 - If `email_consent` is `true`, the visitor joins the business's **email list** (any plan): an email consent record is stored (source "website form lead", page, the `email_consent_text` wording, time, IP), tagged `website-form` and the `email_list` tag. Someone who unsubscribed or whose address was cleaned stays off the list (the consent is still recorded).
 - If the business has **Text form leads back** turned on, the lead consented and gave a valid phone, texting is approved and they haven't opted out (STOP), they get the business's thank-you text right away.
 - **With `listing_check`:** the lead's source is **Google listing check** instead of Website form, and `form_name` defaults to "Google listing check". When the `uuid` is one of this business's checks, Growth Hub adds what the visitor typed, the score, the top fixes and a link to the Google listing to the message (from its own records: the website can't send a score), and ties the check to the lead. An unknown `uuid`, or one from another business, still saves the lead, without the score. Everything else (consent, alerts, the text-back) is as above: no ticked box, no text.
@@ -166,9 +166,9 @@ Other messages you may see: `"The phone number is not a valid US phone number."`
 
 ### The checkbox wording (review requests)
 
-The plugin sends the consent field's label plus its acceptance text as `consent_text`, word for word, so no plugin change is needed. To let a business send review request texts, the **checkbox wording on the client's site** must name review requests. The live wording today:
-- Ed's: "I agree to receive text messages from Ed's Bar & Bait Shop about my inquiry and visit, including occasional requests to review us. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. See our SMS terms and privacy policy."
-- Bry's: "I agree to receive text messages from Bry's Guide Service about my inquiry and trips, including occasional requests to review your trip. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. See our SMS terms and privacy policy."
+The plugin sends the consent field's label plus its acceptance text as `consent_text`, word for word, so no plugin change is needed. To let a business send review request texts, the **checkbox wording on the client's site** must name review requests. For example:
+
+> I agree to receive text messages from Example Bait Shop about my inquiry and visit, including occasional requests to review us. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. See our SMS terms and privacy policy.
 
 Leads sent with older wording keep exactly what they agreed to; nothing is broadened.
 
@@ -187,7 +187,7 @@ Added in Session 14; older plugin versions keep working (the fields are optional
   "phone": "(701) 555-0142",
   "form_name": "Happy hour VIP",
   "marketing_consent": true,
-  "marketing_consent_text": "Yes, text me happy hour deals from ForksOnTap. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out. Terms: https://forksontap.com/privacy/#sms",
+  "marketing_consent_text": "Yes, text me happy hour deals from Example Taproom. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out. Terms: https://example.com/privacy/#sms",
   "age_confirmed": true,
   "age_confirmation_text": "I confirm I'm 21 or older."
 }
@@ -218,7 +218,7 @@ curl -X POST https://app.foundfirst.us/api/v1/subscribers \
     "consent": true,
     "consent_text": "Email me when new boats arrive. Unsubscribe anytime.",
     "list": "inventory-alerts",
-    "page_url": "https://blakesmarine.com/inventory/",
+    "page_url": "https://example.com/inventory/",
     "submitted_at": "2026-12-05T14:30:00-06:00",
     "ip": "203.0.113.9"
   }'
@@ -271,7 +271,7 @@ HTTP/1.1 200 OK
 {
   "data": {
     "text": "20% off all large pizzas!",
-    "link": "https://order.tonyspizza.com",
+    "link": "https://order.example.com",
     "image_url": "https://app.foundfirst.us/promo-images/Xk3f9QeL2mTz8VbR1nYp4WcA7sHd0GjUqE5oKiLt",
     "media_type": "photo",
     "video_url": null,
@@ -414,16 +414,16 @@ curl -X POST https://app.foundfirst.us/api/v1/site-report \
     "plugin_version": "0.7.0",
     "wp_version": "6.9.1",
     "php_version": "8.3.14",
-    "site_url": "https://brysguideservice.com",
+    "site_url": "https://example.com",
     "theme": "Hello Elementor",
     "theme_version": "3.4.4",
     "plugin_updates": 3,
     "plugin_update_names": ["elementor", "wordpress-seo", "wordfence"],
     "core_update": "6.9.2",
     "search_discouraged": false,
-    "form_test_url": "https://brysguideservice.com/wp-json/ffgh/v1/form-test",
+    "form_test_url": "https://example.com/wp-json/ffgh/v1/form-test",
     "forms": [
-      {"page_url": "https://brysguideservice.com/contact/", "location": "Contact", "form_id": "7d1c2b3", "form_name": "Contact", "sends_to_growth_hub": true, "spam_protection": ["honeypot"]},
+      {"page_url": "https://example.com/contact/", "location": "Contact", "form_id": "7d1c2b3", "form_name": "Contact", "sends_to_growth_hub": true, "spam_protection": ["honeypot"]},
       {"page_url": null, "location": "Popup: Book a trip", "form_id": "a9e04f1", "form_name": "Booking", "sends_to_growth_hub": false, "spam_protection": []}
     ]
   }'
@@ -551,7 +551,7 @@ Growth Hub answers **200** only when the token belongs to a waiting plugin test 
   "data": {
     "ref": "K7Q2M9XB4T",
     "form_id": "7d1c2b3",
-    "page_url": "https://brysguideservice.com/contact/",
+    "page_url": "https://example.com/contact/",
     "values": {
       "name": "FoundFirst form check (ref K7Q2M9XB4T)",
       "email": "formcheck@foundfirst.us",
@@ -677,7 +677,7 @@ curl -X POST https://app.foundfirst.us/api/v1/listing-checks \
       "you": {"rating": 4.6, "reviews": 18, "photos": "6"}
     },
     "contact": {
-      "text_number": "+17015990187",
+      "text_number": "+17015550100",
       "email": "info@foundfirst.us",
       "text_body": "Hi, I ran the Google Profile Check for Doe Plumbing and scored 72/100. Can you help?",
       "email_subject": "Google Profile Check: Doe Plumbing (72/100)"
@@ -735,7 +735,7 @@ Send it through `POST /leads` (and the plugin's retry queue) with `listing_check
 
 ## POST /products
 
-Product posts: when a product (for Blake's Marine, a `unit`) is published while available, the plugin sends it here. Growth Hub drafts captions from these fields only, brands the photo for Facebook, Instagram and Google, and emails the business for approval. The business comes from the site key, never the body.
+Product posts: when a product (on a boat dealer's site, a `unit`) is published while available, the plugin sends it here. Growth Hub drafts captions from these fields only, brands the photo for Facebook, Instagram and Google, and emails the business for approval. The business comes from the site key, never the body.
 
 ```bash
 curl -X POST https://app.foundfirst.us/api/v1/products \
@@ -745,8 +745,8 @@ curl -X POST https://app.foundfirst.us/api/v1/products \
   -d '{
     "external_id": "unit:812",
     "title": "2021 Bennington 22 SSBXP",
-    "url": "https://blakesmarine.com/units/2021-bennington-22-ssbxp/",
-    "image_url": "https://blakesmarine.com/wp-content/uploads/2026/12/bennington.jpg",
+    "url": "https://example.com/units/2021-bennington-22-ssbxp/",
+    "image_url": "https://example.com/wp-content/uploads/2026/12/bennington.jpg",
     "price": 45995,
     "sale_price": 42995,
     "call_for_price": false,

@@ -92,7 +92,7 @@ final class ListingCheckForm {
 
 	/**
 	 * [growthhub_listing_check heading="..." button="..." consent_box="no|yes" consent="..."
-	 * text_number="+17015990187" email="info@example.com" class="extra-class"]
+	 * text_number="+17015550100" email="info@example.com" class="extra-class"]
 	 *
 	 * consent_box="yes" shows the SMS box on the report form (off by default: turn it on only when
 	 * the business's approved texting campaign covers this form). text_number and email win over

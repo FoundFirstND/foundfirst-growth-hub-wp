@@ -31,7 +31,7 @@ final class LeadSenderTest extends TestCase {
 		parent::setUp();
 
 		$this->options['admin_email'] = 'owner@example.test';
-		$this->options['blogname']    = 'Red River Snow';
+		$this->options['blogname']    = 'Example Snow Removal';
 
 		$this->http   = new FakeHttpClient();
 		$this->queue  = new InMemoryQueue();

@@ -39,8 +39,8 @@ final class ProductPayloadTest extends TestCase {
 
 		$this->assertSame( 'unit:812', $payload['external_id'] );
 		$this->assertSame( '2021 Bennington 22 SSBXP', $payload['title'] );
-		$this->assertSame( 'https://blakesmarine.example/units/2021-bennington-22-ssbxp/', $payload['url'] );
-		$this->assertSame( 'https://blakesmarine.example/wp-content/uploads/photo-55.jpg', $payload['image_url'] );
+		$this->assertSame( 'https://example.com/units/2021-bennington-22-ssbxp/', $payload['url'] );
+		$this->assertSame( 'https://example.com/wp-content/uploads/photo-55.jpg', $payload['image_url'] );
 		$this->assertSame( 45995.0, $payload['price'] );
 		$this->assertSame( 42995.0, $payload['sale_price'] );
 		$this->assertFalse( $payload['call_for_price'] );
@@ -159,7 +159,7 @@ final class ProductPayloadTest extends TestCase {
 
 	public function test_without_a_featured_image_the_photo_field_is_used_and_with_neither_it_isnt_sent(): void {
 		$this->unit->thumbnail = 0;
-		$this->assertSame( 'https://blakesmarine.example/wp-content/uploads/photo-77.jpg', ProductPayload::build( 812 )['payload']['image_url'] );
+		$this->assertSame( 'https://example.com/wp-content/uploads/photo-77.jpg', ProductPayload::build( 812 )['payload']['image_url'] );
 
 		$this->unit->values['photo_1'] = '';
 		$built                         = ProductPayload::build( 812 );

@@ -66,7 +66,7 @@ final class PromoTest extends TestCase {
 				'data' => array_merge(
 					array(
 						'text'       => '20% off driveway plowing this weekend only!',
-						'link'       => 'https://redriversnow.com/deals',
+						'link'       => 'https://example.com/deals',
 						'image_url'  => 'https://app.foundfirst.us/storage/promos/412.jpg',
 						'expires_at' => '2026-11-01T05:59:59+00:00',
 					),
@@ -96,7 +96,7 @@ final class PromoTest extends TestCase {
 		$html = $this->renderer->render( 'my-banner bad"class' );
 
 		$this->assertStringStartsWith( '<div class="ffgh-promo ffgh-promo--has-image my-banner badclass"', $html );
-		$this->assertStringContainsString( '<a class="ffgh-promo__link" href="https://redriversnow.com/deals">', $html );
+		$this->assertStringContainsString( '<a class="ffgh-promo__link" href="https://example.com/deals">', $html );
 		$this->assertStringContainsString( '<img class="ffgh-promo__image" src="https://app.foundfirst.us/storage/promos/412.jpg" alt="" loading="lazy" decoding="async">', $html );
 		$this->assertStringContainsString( '<span class="ffgh-promo__text">Deal &lt;script&gt;x&lt;/script&gt; &amp; more</span>', $html );
 		$this->assertSame( array( PromoRenderer::STYLE ), $this->enqueued );
@@ -183,7 +183,7 @@ final class PromoTest extends TestCase {
 		$this->assertStringNotContainsString( '<img', $html );
 		$this->assertStringNotContainsString( '412.jpg', $html );
 		$this->assertStringNotContainsString( 'has-image', $html );
-		$this->assertStringContainsString( '<a class="ffgh-promo__link" href="https://redriversnow.com/deals"><span class="ffgh-promo__text">20% off driveway plowing this weekend only!</span></a>', $html );
+		$this->assertStringContainsString( '<a class="ffgh-promo__link" href="https://example.com/deals"><span class="ffgh-promo__text">20% off driveway plowing this weekend only!</span></a>', $html );
 	}
 
 	public function test_text_always_renders_next_to_the_photo(): void {
@@ -243,13 +243,13 @@ final class PromoTest extends TestCase {
 
 	private const VIDEO_FILE = 'https://app.foundfirst.us/promo-videos/Xk3f9QeL2mTz8VbR1nYp4WcA7sHd0GjUqE5oKiLt';
 	private const THUMB      = 'https://app.foundfirst.us/promo-images/Xk3f9QeL2mTz8VbR1nYp4WcA7sHd0GjUqE5oKiLt';
-	private const FACEBOOK   = 'https://www.facebook.com/redriversnow/videos/123';
+	private const FACEBOOK   = 'https://www.facebook.com/example/videos/123';
 
 	private static function video_promo( array $overrides = array() ): Response {
 		return self::promo(
 			array_merge(
 				array(
-					'text'           => 'First ice on Devils Lake!',
+					'text'           => 'First ice on the lake!',
 					'image_url'      => self::THUMB,
 					'media_type'     => 'video',
 					'video_url'      => self::FACEBOOK,
@@ -267,7 +267,7 @@ final class PromoTest extends TestCase {
 		$html = $this->renderer->render();
 
 		$this->assertStringContainsString(
-			'<video class="ffgh-promo__video" src="' . self::VIDEO_FILE . '" poster="' . self::THUMB . '" controls playsinline preload="none" aria-label="First ice on Devils Lake!"></video>',
+			'<video class="ffgh-promo__video" src="' . self::VIDEO_FILE . '" poster="' . self::THUMB . '" controls playsinline preload="none" aria-label="First ice on the lake!"></video>',
 			$html
 		);
 		$this->assertStringNotContainsString( 'autoplay', $html );
@@ -275,9 +275,9 @@ final class PromoTest extends TestCase {
 		$this->assertStringContainsString( 'ffgh-promo--video', $html );
 		// The caption is linked, not the whole banner (clicking play mustn't follow the link).
 		$this->assertStringNotContainsString( 'class="ffgh-promo__link"', $html );
-		$this->assertStringContainsString( '<a class="ffgh-promo__text-link" href="https://redriversnow.com/deals"><span class="ffgh-promo__text">First ice on Devils Lake!</span></a>', $html );
+		$this->assertStringContainsString( '<a class="ffgh-promo__text-link" href="https://example.com/deals"><span class="ffgh-promo__text">First ice on the lake!</span></a>', $html );
 		// Hidden fallback for promo.js: the thumbnail linked to the Facebook video.
-		$this->assertStringContainsString( '<a class="ffgh-promo__video-link ffgh-promo__video-fallback" href="' . self::FACEBOOK . '" aria-label="Watch the video: First ice on Devils Lake!" hidden>', $html );
+		$this->assertStringContainsString( '<a class="ffgh-promo__video-link ffgh-promo__video-fallback" href="' . self::FACEBOOK . '" aria-label="Watch the video: First ice on the lake!" hidden>', $html );
 		$this->assertSame( array( PromoRenderer::SCRIPT ), $this->scripts );
 	}
 
@@ -296,7 +296,7 @@ final class PromoTest extends TestCase {
 		$html = $this->renderer->render();
 
 		$this->assertStringNotContainsString( '<video', $html );
-		$this->assertStringContainsString( '<a class="ffgh-promo__video-link" href="' . self::FACEBOOK . '" aria-label="Watch the video: First ice on Devils Lake!"><img class="ffgh-promo__image" src="' . self::THUMB . '"', $html );
+		$this->assertStringContainsString( '<a class="ffgh-promo__video-link" href="' . self::FACEBOOK . '" aria-label="Watch the video: First ice on the lake!"><img class="ffgh-promo__image" src="' . self::THUMB . '"', $html );
 		$this->assertStringContainsString( '<span class="ffgh-promo__play" aria-hidden="true"></span>', $html );
 		$this->assertStringNotContainsString( ' hidden', $html );
 		$this->assertSame( array(), $this->scripts );
@@ -315,7 +315,7 @@ final class PromoTest extends TestCase {
 
 		$html = $this->renderer->render();
 
-		$this->assertStringContainsString( '<a class="ffgh-promo__link" href="https://redriversnow.com/deals"><img class="ffgh-promo__image" src="' . self::THUMB . '"', $html );
+		$this->assertStringContainsString( '<a class="ffgh-promo__link" href="https://example.com/deals"><img class="ffgh-promo__image" src="' . self::THUMB . '"', $html );
 		$this->assertStringNotContainsString( '<video', $html );
 	}
 
@@ -326,7 +326,7 @@ final class PromoTest extends TestCase {
 
 		$this->assertStringNotContainsString( '<video', $html );
 		$this->assertStringNotContainsString( '<img', $html );
-		$this->assertStringContainsString( '<span class="ffgh-promo__text">First ice on Devils Lake!</span>', $html );
+		$this->assertStringContainsString( '<span class="ffgh-promo__text">First ice on the lake!</span>', $html );
 	}
 
 	public function test_photo_posts_are_unchanged(): void {
@@ -342,7 +342,7 @@ final class PromoTest extends TestCase {
 		);
 
 		$this->assertSame(
-			'<div class="ffgh-promo ffgh-promo--has-image" role="region" aria-label="Promotion"><a class="ffgh-promo__link" href="https://redriversnow.com/deals"><img class="ffgh-promo__image" src="https://app.foundfirst.us/storage/promos/412.jpg" alt="" loading="lazy" decoding="async"><span class="ffgh-promo__text">20% off driveway plowing this weekend only!</span></a></div>',
+			'<div class="ffgh-promo ffgh-promo--has-image" role="region" aria-label="Promotion"><a class="ffgh-promo__link" href="https://example.com/deals"><img class="ffgh-promo__image" src="https://app.foundfirst.us/storage/promos/412.jpg" alt="" loading="lazy" decoding="async"><span class="ffgh-promo__text">20% off driveway plowing this weekend only!</span></a></div>',
 			$this->renderer->render()
 		);
 		$this->assertSame( array(), $this->scripts );

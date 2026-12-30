@@ -49,7 +49,7 @@
 		return n + suffix;
 	}
 
-	// +17015990187 → 701-599-0187.
+	// +17015550100 → 701-555-0100.
 	function formatPhone( number ) {
 		var digits = String( number || '' ).replace( /\D+/g, '' ).replace( /^1(?=\d{10}$)/, '' );
 		return 10 === digits.length ? digits.slice( 0, 3 ) + '-' + digits.slice( 3, 6 ) + '-' + digits.slice( 6 ) : String( number || '' );

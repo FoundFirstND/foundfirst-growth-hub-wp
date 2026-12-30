@@ -18,14 +18,14 @@ final class SiteUrlTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Functions\when( 'esc_url_raw' )->returnArg();
-		Functions\when( 'home_url' )->justReturn( 'https://redriversnow.com' );
+		Functions\when( 'home_url' )->justReturn( 'https://example.com' );
 	}
 
 	public function test_own_pages_match_by_exact_host_whatever_the_case_or_scheme(): void {
-		foreach ( array( 'https://redriversnow.com', 'http://redriversnow.com/a?b=1', 'https://RedRiverSnow.com:443/a' ) as $url ) {
+		foreach ( array( 'https://example.com', 'http://example.com/a?b=1', 'https://Example.com:443/a' ) as $url ) {
 			$this->assertSame( $url, SiteUrl::own( $url ) );
 		}
-		foreach ( array( 'https://redriversnow.com.au/', 'https://redriversnow.community/', 'https://x.redriversnow.com/', 'https://a:b@redriversnow.com/', '//redriversnow.com/', '/contact', '' ) as $url ) {
+		foreach ( array( 'https://example.com.au/', 'https://example.community/', 'https://x.example.com/', 'https://a:b@example.com/', '//example.com/', '/contact', '' ) as $url ) {
 			$this->assertSame( '', SiteUrl::own( $url ) );
 		}
 	}
