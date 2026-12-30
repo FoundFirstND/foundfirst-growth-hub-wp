@@ -22,7 +22,7 @@ The Free Google Profile Check: a visitor scores their Google listing and asks fo
 - **What visitors see:** the business, its score and its checks (rating, reviews, photos, hours, website, category). Right after them, the report form: heading "Get your full report by email", name, email, phone and the button "Send my report". Under the form, one small line: "Rather talk it through? Text us or email us" (the text is filled in with the business name and score). Then its position, the top 3 nearby and "Not your business?". Plain messages for not found, closed, too many checks, a failed bot check and "taking a break".
 - **After sending**, the form is replaced by the green "It's on the way" message, scrolled into view, with **Text us** and **Email us** buttons below it.
 - **Text us / Email us** is the label everywhere the buttons show: "taking a break", closed, not found, and without JavaScript. The widget's fields are "Text us" number and "Email us" address.
-- **Show text consent box** (widget), `consent_box="yes"` (shortcode), **off by default.** Off, the report form has no SMS box, the lead is sent with no text consent (`sms_consent: false`, no wording), and the phone field is optional. Turn it on only when the business's approved A2P campaign covers this form, because approved campaigns can't be edited. FoundFirst's approved campaign covers only the Lead Leak Check form's opt-in, so the Google Profile Check collects no text consent for now. On, the box is unticked and its wording is signed; a wording that doesn't match its signature is dropped.
+- **Show text consent box** (widget), `consent_box="yes"` (shortcode), **off by default.** Off, the report form has no SMS box, the lead is sent with no text consent (`sms_consent: false`, no wording), and the phone field is optional. Turn it on only when the business's approved texting campaign covers this form. On, the box is unticked and its wording is signed; a wording that doesn't match its signature is dropped.
 - **Fewer "We couldn't confirm you're a person":** Cloudflare's tokens last 5 minutes and work once. The check gets a new one when the current one is 4 minutes old, Turnstile marks it expired, or the tab was in the background (or restored from the back/forward cache) since it was issued, as happens when a phone tab is left open. When Growth Hub says the token was invalid, expired or already used (`reason: stale`), it gets a new token and sends once more, quietly, before showing the message.
 - **New body class `ffgh-has-result`** while a real result shows (a score or a closed listing), removed when a new check starts, so a page can hide a sample result card.
 - **Dark sections:** the gray message box, table lines and borders follow the section's text color; labels on Elementor sites don't take the kit's (often dark) text color; the inputs keep the theme's text color; buttons without Elementor have an outline.
@@ -89,7 +89,7 @@ Email list collection.
 
 ## 0.8.1 (2026-12-02)
 
-Fixes from testing product posts on Blake's Marine's site.
+Fixes from testing product posts on a live catalog.
 
 - **Product posts:** ACF taxonomy fields (Status, Condition, Make, Unit type) are sent as term names, never term IDs. An ID that can't be looked up is left out.
 - **Product posts:** Status (the availability taxonomy, by any of its names) is never sent as a fact. It only decides available or sold.
@@ -98,7 +98,7 @@ Fixes from testing product posts on Blake's Marine's site.
 
 ## 0.8.0 (2026-12-02)
 
-- **Product posts:** a new product (for Blake's Marine, a **Unit**) is sent to Growth Hub (`POST /api/v1/products`), which drafts Facebook, Instagram and Google posts from its details for approval.
+- **Product posts:** a new product (on a boat dealer's site, a **Unit**) is sent to Growth Hub (`POST /api/v1/products`), which drafts Facebook, Instagram and Google posts from its details for approval.
   - **Settings → Growth Hub → Product posts:** the switch, which post type is a product (Units by default), and the mapping:
     - price, sale price and call for price fields;
     - the photo (Featured Image, else a photo field) and highlights;

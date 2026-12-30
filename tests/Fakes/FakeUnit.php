@@ -1,6 +1,6 @@
 <?php
 /**
- * A Blake's Marine "Unit" for product tests.
+ * A boat dealer's "Unit" for product tests.
  *
  * @package FoundFirst\GrowthHub
  */
@@ -53,7 +53,7 @@ final class FakeUnit {
 		'trailer_included' => '1',
 		'trailer_details'  => 'Shoreland\'r tandem',
 		'additional_specs' => "Fuel capacity: 32 gal\nnot a spec line\nColor: Champagne",
-		// ACF taxonomy fields, stored as term IDs (as on Blake's site).
+		// ACF taxonomy fields, stored as term IDs (as on a live site).
 		'status_terms'     => 9,
 		'make_term'        => 25,
 		'condition_term'   => 7,
@@ -264,7 +264,7 @@ final class FakeUnit {
 	 */
 	private static function rule( string $field, string $value ): array {
 		return array(
-			'field'    => 'field_blakes_' . $field,
+			'field'    => 'field_example_' . $field,
 			'operator' => '==',
 			'value'    => $value,
 		);
@@ -293,7 +293,7 @@ final class FakeUnit {
 
 			$objects[ $name ] = array_merge(
 				array(
-					'key'               => 'field_blakes_' . $name,
+					'key'               => 'field_example_' . $name,
 					'name'              => $name,
 					'value'             => $value,
 					'conditional_logic' => 0,
@@ -313,9 +313,9 @@ final class FakeUnit {
 		Functions\when( 'get_post_field' )->alias( fn ( $field, $post_id ) => 'post_title' === $field && (int) $post_id === $this->id ? $this->title : '' );
 		Functions\when( 'get_post_type' )->alias( fn ( $post_id ) => (int) $post_id === $this->id ? $this->post_type : 'post' );
 		Functions\when( 'get_post_status' )->alias( fn ( $post_id ) => (int) $post_id === $this->id ? $this->status : 'draft' );
-		Functions\when( 'get_permalink' )->justReturn( 'https://blakesmarine.example/units/2021-bennington-22-ssbxp/' );
+		Functions\when( 'get_permalink' )->justReturn( 'https://example.com/units/2021-bennington-22-ssbxp/' );
 		Functions\when( 'get_post_thumbnail_id' )->alias( fn () => $this->thumbnail );
-		Functions\when( 'wp_get_attachment_image_url' )->alias( fn ( $id ) => $id > 0 ? "https://blakesmarine.example/wp-content/uploads/photo-{$id}.jpg" : false );
+		Functions\when( 'wp_get_attachment_image_url' )->alias( fn ( $id ) => $id > 0 ? "https://example.com/wp-content/uploads/photo-{$id}.jpg" : false );
 		Functions\when( 'wp_get_post_terms' )->alias(
 			fn ( $post_id, $taxonomy ) => array_map( static fn ( array $term ) => (object) $term, $this->terms[ $taxonomy ] ?? array() )
 		);

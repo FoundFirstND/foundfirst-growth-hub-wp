@@ -13,8 +13,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Which posts are products and how their ACF fields and taxonomies map to the Growth Hub
- * product fields. The defaults are Blake's Marine's "Units" (post type `unit`, field group
- * "Unit Details"), so that site works with the switch alone.
+ * product fields. The defaults are a boat dealer's "Units" (post type `unit`, field group
+ * "Unit Details"), so a site set up that way works with the switch alone.
  */
 final class ProductSettings {
 

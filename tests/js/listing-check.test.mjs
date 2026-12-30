@@ -22,13 +22,13 @@ test( 'ordinals for the search position', () => {
 } );
 
 test( 'the number under the Text me button', () => {
-	assert.equal( helpers.formatPhone( '+17015990187' ), '701-599-0187' );
+	assert.equal( helpers.formatPhone( '+17015550100' ), '701-555-0100' );
 } );
 
 test( 'the text link carries the number and the filled-in message, encoded', () => {
 	assert.equal(
-		helpers.smsHref( '+17015990187', 'Hi, I ran the check for A&B Plumbing and scored 72/100.' ),
-		'sms:+17015990187?&body=Hi%2C%20I%20ran%20the%20check%20for%20A%26B%20Plumbing%20and%20scored%2072%2F100.'
+		helpers.smsHref( '+17015550100', 'Hi, I ran the check for A&B Plumbing and scored 72/100.' ),
+		'sms:+17015550100?&body=Hi%2C%20I%20ran%20the%20check%20for%20A%26B%20Plumbing%20and%20scored%2072%2F100.'
 	);
 } );
 
@@ -41,7 +41,7 @@ test( 'a link is only ever a phone number or an email address', () => {
 
 test( 'the shortcode\'s number and email win over Growth Hub\'s', () => {
 	const root = { getAttribute: ( name ) => ( { 'data-text-number': '+17015550100', 'data-email': '' } )[ name ] };
-	const contact = helpers.contactFor( root, { text_number: '+17015990187', email: 'info@foundfirst.us', text_body: 'Hi', email_subject: 'Subject' } );
+	const contact = helpers.contactFor( root, { text_number: '+17015550100', email: 'info@foundfirst.us', text_body: 'Hi', email_subject: 'Subject' } );
 
 	assert.equal( contact.text_number, '+17015550100' );
 	assert.equal( contact.email, 'info@foundfirst.us' );
@@ -85,14 +85,14 @@ function words( node ) {
 }
 
 const root = ( attributes ) => ( { getAttribute: ( name ) => attributes[ name ] || '' } );
-const CONTACT = { text_number: '+17015990187', email: 'info@foundfirst.us', text_body: 'Hi', email_subject: 'Check' };
+const CONTACT = { text_number: '+17015550100', email: 'info@foundfirst.us', text_body: 'Hi', email_subject: 'Check' };
 
 test( 'one small line under the report form, with both links', () => {
 	const line = loadWithDom().contactLine( root( {} ), CONTACT );
 	const links = line.children.filter( ( child ) => 'A' === child.tagName );
 
 	assert.equal( words( line ), 'Rather talk it through? Text us or email us' );
-	assert.deepEqual( links.map( ( link ) => link.attributes.href ), [ 'sms:+17015990187?&body=Hi', 'mailto:info@foundfirst.us?subject=Check' ] );
+	assert.deepEqual( links.map( ( link ) => link.attributes.href ), [ 'sms:+17015550100?&body=Hi', 'mailto:info@foundfirst.us?subject=Check' ] );
 } );
 
 test( 'with only an email, the line reads "Email us"', () => {

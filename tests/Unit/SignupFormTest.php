@@ -34,7 +34,7 @@ final class SignupFormTest extends TestCase {
 
 		Functions\when( 'shortcode_atts' )->alias( fn ( $defaults, $atts ) => array_merge( $defaults, array_intersect_key( $atts, $defaults ) ) );
 		Functions\when( 'wp_enqueue_style' )->justReturn( null );
-		Functions\when( 'get_bloginfo' )->justReturn( 'Red River Marine' );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Example Marine' );
 		Functions\when( 'get_permalink' )->justReturn( 'https://example.test/inventory/' );
 		Functions\when( 'sanitize_html_class' )->returnArg();
 		Functions\when( 'sanitize_key' )->alias( fn ( $key ) => strtolower( preg_replace( '/[^a-z0-9_\-]/i', '', $key ) ) );
@@ -108,7 +108,7 @@ final class SignupFormTest extends TestCase {
 	public function test_without_wording_it_uses_the_default_with_the_site_name(): void {
 		$html = $this->form->shortcode( array() );
 
-		$this->assertStringContainsString( 'Yes, email me news and deals from Red River Marine. I can unsubscribe anytime.', $html );
+		$this->assertStringContainsString( 'Yes, email me news and deals from Example Marine. I can unsubscribe anytime.', $html );
 	}
 
 	public function test_the_wording_and_button_are_escaped(): void {

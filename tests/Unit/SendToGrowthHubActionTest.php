@@ -46,11 +46,11 @@ final class SendToGrowthHubActionTest extends TestCase {
 		Functions\when( 'sanitize_text_field' )->returnArg();
 
 		Functions\when( 'sanitize_textarea_field' )->alias( fn ( $text ) => trim( strip_tags( $text ) ) );
-		Functions\when( 'home_url' )->justReturn( 'https://redriversnow.com' );
+		Functions\when( 'home_url' )->justReturn( 'https://example.com' );
 		Functions\when( 'absint' )->alias( fn ( $value ) => abs( (int) $value ) );
-		Functions\when( 'get_permalink' )->alias( fn ( $id ) => 7 === $id ? 'https://redriversnow.com/contact/' : false );
+		Functions\when( 'get_permalink' )->alias( fn ( $id ) => 7 === $id ? 'https://example.com/contact/' : false );
 
-		$_POST   = array( 'referrer' => 'https://redriversnow.com/contact' );
+		$_POST   = array( 'referrer' => 'https://example.com/contact' );
 		$_SERVER = array_merge( $_SERVER, array( 'REMOTE_ADDR' => '203.0.113.9' ) );
 	}
 
@@ -129,7 +129,7 @@ final class SendToGrowthHubActionTest extends TestCase {
 				'email'             => 'jane@example.com',
 				'phone'             => '(701) 555-0100',
 				'message'           => 'Do you plow on Saturday?',
-				'page_url'          => 'https://redriversnow.com/contact',
+				'page_url'          => 'https://example.com/contact',
 				'form_name'         => 'Contact Us',
 				'submitted_at'      => '2026-10-28T14:30:00-05:00',
 				'ip'                => '203.0.113.9',
@@ -293,8 +293,8 @@ final class SendToGrowthHubActionTest extends TestCase {
 		$this->assertStringContainsString( 'Form action error', Status::last_error()['message'] );
 	}
 
-	private const VIP_HTML = '<strong>Yes</strong>, text me happy hour deals from ForksOnTap. Up to 4 msgs/week. Msg &amp; data rates may apply. Reply STOP to opt out. <a href="https://forksontap.com/privacy/#sms">Terms</a>';
-	private const VIP_TEXT = 'Yes, text me happy hour deals from ForksOnTap. Up to 4 msgs/week. Msg & data rates may apply. Reply STOP to opt out. Terms';
+	private const VIP_HTML = '<strong>Yes</strong>, text me happy hour deals from Example Taproom. Up to 4 msgs/week. Msg &amp; data rates may apply. Reply STOP to opt out. <a href="https://example.com/privacy/#sms">Terms</a>';
+	private const VIP_TEXT = 'Yes, text me happy hour deals from Example Taproom. Up to 4 msgs/week. Msg & data rates may apply. Reply STOP to opt out. Terms';
 	private const AGE_TEXT = "I confirm I'm 21 or older.";
 
 	/**
@@ -529,7 +529,7 @@ final class SendToGrowthHubActionTest extends TestCase {
 
 	public function test_uploads_are_sent_as_links(): void {
 		$path = '/home/site/public_html/wp-content/uploads/elementor/forms/a.pdf';
-		$link = 'https://redriversnow.com/wp-content/uploads/elementor/forms/a.pdf';
+		$link = 'https://example.com/wp-content/uploads/elementor/forms/a.pdf';
 		$body = $this->submit(
 			self::fields(
 				array(
@@ -552,11 +552,11 @@ final class SendToGrowthHubActionTest extends TestCase {
 
 	public function test_a_page_address_on_another_host_falls_back_to_the_submitted_page(): void {
 		$_POST = array(
-			'referrer'   => 'https://redriversnow.com.other.example/contact',
+			'referrer'   => 'https://example.com.other.example/contact',
 			'queried_id' => '7',
 		);
 
-		$this->assertSame( 'https://redriversnow.com/contact/', $this->submit( self::fields() )['page_url'] );
+		$this->assertSame( 'https://example.com/contact/', $this->submit( self::fields() )['page_url'] );
 	}
 
 	public function test_form_leads_are_never_limited(): void {

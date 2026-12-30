@@ -300,7 +300,7 @@ final class ListingCheckTest extends TestCase {
 
 	public static function growth_hub_answers(): array {
 		$contact = array(
-			'text_number'   => '+17015990187',
+			'text_number'   => '+17015550100',
 			'email'         => 'info@foundfirst.us',
 			'text_body'     => 'Hi, I ran the Google Profile Check for A. Can you help?',
 			'email_subject' => 'Google Profile Check: A',
@@ -633,13 +633,13 @@ final class ListingCheckTest extends TestCase {
 
 		$html = ( new ListingCheckForm() )->shortcode(
 			array(
-				'text_number' => '(701) 599-0187',
+				'text_number' => '(701) 555-0100',
 				'email'       => 'info@foundfirst.us',
 			)
 		);
 
-		$this->assertStringContainsString( 'data-text-number="+17015990187"', $html );
-		$this->assertStringContainsString( '<noscript><div class="ffgh-listing-check__contact"><a class="ffgh-listing-check__button" href="sms:+17015990187">', $html );
+		$this->assertStringContainsString( 'data-text-number="+17015550100"', $html );
+		$this->assertStringContainsString( '<noscript><div class="ffgh-listing-check__contact"><a class="ffgh-listing-check__button" href="sms:+17015550100">', $html );
 		$this->assertStringContainsString( 'href="mailto:info@foundfirst.us">Email us</a>', $html );
 		$this->assertStringContainsString( '>Text us</a>', $html );
 	}
@@ -661,8 +661,8 @@ final class ListingCheckTest extends TestCase {
 	}
 
 	public function test_phone_numbers_are_us_numbers_or_nothing(): void {
-		$this->assertSame( '+17015990187', ListingCheckForm::phone( '1-701-599-0187' ) );
-		$this->assertSame( '', ListingCheckForm::phone( '599-0187' ) );
+		$this->assertSame( '+17015550100', ListingCheckForm::phone( '1-701-555-0100' ) );
+		$this->assertSame( '', ListingCheckForm::phone( '555-0100' ) );
 	}
 
 	// ---- The widget ----
@@ -675,14 +675,14 @@ final class ListingCheckTest extends TestCase {
 		$this->assertSame(
 			array(
 				'heading'     => 'Check yours',
-				'text_number' => '701-599-0187',
+				'text_number' => '701-555-0100',
 			),
 			ListingCheckWidget::options(
 				array(
 					'heading'     => 'Check yours',
 					'button'      => '',
 					'consent_box' => '',
-					'text_number' => '701-599-0187',
+					'text_number' => '701-555-0100',
 					'_css_id'     => 'ignored',
 				)
 			)
